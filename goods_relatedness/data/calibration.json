@@ -1,0 +1,15 @@
+{
+  "class": {
+    "intercept": -3.284,
+    "class": 4.661
+  },
+  "goods": {
+    "intercept": -3.371,
+    "goods": 11.644
+  },
+  "both": {
+    "intercept": -4.518,
+    "class": 2.006,
+    "goods": 10.0
+  }
+}
