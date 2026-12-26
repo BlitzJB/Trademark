@@ -1,0 +1,15 @@
+numpy
+rapidfuzz
+jellyfish
+scikit-learn
+pymupdf
+pillow
+# Image baselines
+imagehash
+torch
+torchvision
+open_clip_torch
+# --existing scores the app's current name matcher
+phonetics
+nltk
+python-Levenshtein
