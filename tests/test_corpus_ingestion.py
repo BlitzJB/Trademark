@@ -75,6 +75,13 @@ def test_parses_an_application_that_spans_pages():
     }
 
 
+def test_label_split_by_a_page_break():
+    first = HEADER + "5\nव/ Description of\nClass 5: Pills\n12\n"
+    second = "Goods/Services\nand creams\n" + FOOTER + "13\n"
+    record = publication_layout.parse_application([first, second])
+    assert record["goods_services"] == "Class 5: Pills and creams"
+
+
 def test_image_only_mark_has_no_text():
     page = HEADER + "5\nव/ Description of\nGoods/Services\nClass 5: Pills\n" + FOOTER + "12\n"
     record = publication_layout.parse_application([page])

@@ -939,6 +939,10 @@ def find_trademark_start_page(doc):
             print(f"DEBUG: Found transition header on page {page_num}. Starting extraction from page {page_num + 1}.")
             return page_num + 1
         
+        # Issues split by class can open straight on an application
+        if has_valid_journal_header(page.get_text("text")):
+            return page_num
+        
         if re.search(r"CLASS \d+", text):
             lines = text.split("\n")
             for i, line in enumerate(lines):

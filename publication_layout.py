@@ -33,6 +33,7 @@ WRAPPED_LABELS = {
     ("Condition And", "Restriction"): "conditions",
     ("", "Divisional Application Details"): "divisional",
 }
+WRAPPED_SECOND_LINES = {second: field for (_, second), field in WRAPPED_LABELS.items()}
 ENGLISH_LABELS = {
     "International Registration No.": "international_reg_no",
     "Associated Marks Details": "associated_marks",
@@ -84,7 +85,8 @@ def parse_application(page_texts):
             if field:
                 values.setdefault(field, [])
             continue
-        if field:
+        # A wrapped label's second line lands here if a page break splits it.
+        if field and WRAPPED_SECOND_LINES.get(lines[i]) != field:
             values[field].append(lines[i])
         i += 1
 
@@ -172,8 +174,11 @@ def _match_label(lines, i):
     if len(line) <= 3 and following.endswith("Advertised Trade Mark"):
         return "mark", 2
     for (ending, second_line), field in WRAPPED_LABELS.items():
-        if following == second_line and re.search(rf"/\s*{ending}$", line):
-            return field, 2
+        if re.search(rf"/\s*{ending}$", line):
+            if following == second_line:
+                return field, 2
+            if ending:
+                return field, 1
     for label, field in BILINGUAL_LABELS.items():
         if re.search(rf"/\s*{re.escape(label)}$", line):
             return field, 1
