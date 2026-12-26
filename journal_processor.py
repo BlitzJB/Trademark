@@ -787,6 +787,18 @@ def rename_logo_file(old_logo_path, new_combined_app_number):
         print(f"DEBUG: Error renaming logo file: {e}")
         return old_logo_path
 
+def update_logo_path(application_number, logo_path, db_type):
+    """
+    Point a combined record at the logo that was kept for it
+    """
+    conn, cursor = init_db(db_type)
+    try:
+        cursor.execute("UPDATE trademarks SET logo_path = ? WHERE application_number = ?",
+                       (logo_path, application_number))
+        conn.commit()
+    finally:
+        conn.close()
+
 # **FIXED: Enhanced insert function that combines ALL similar applications**
 def insert_trademark_data(trademark_data):
     """
@@ -857,6 +869,7 @@ def insert_trademark_data(trademark_data):
                 if perform_single_insertion(combined_trademark_data):
                     # Rename the logo file to combined name
                     new_logo_path = rename_logo_file(best_logo_path, combined_data['application_number'])
+                    update_logo_path(combined_data['application_number'], new_logo_path, db_type)
                     
                     # **CRITICAL: Clean up ALL individual logo files**
                     cleanup_all_individual_logo_files(combined_data['application_number'], similar_records_only, new_logo_path)
