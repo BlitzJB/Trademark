@@ -23,6 +23,9 @@ import time
 from queue import Queue
 import multiprocessing as mp
 
+import publication_layout
+from journal_sources import NoApplicationsFound, record_source_applications, source_applications
+
 warnings.filterwarnings('ignore')
 
 # Your Visual Similarity Analyzer Class (same as before)
@@ -498,6 +501,14 @@ def init_db(db_type):
         cursor.execute("ALTER TABLE trademarks ADD COLUMN international_reg_no TEXT")
         print(f"DEBUG: international_reg_no column added successfully to {db_name}.")
     
+    # Every insert looks for the same proprietor and for combined records, which
+    # are full table scans without these once a whole corpus is loaded.
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_proprietor ON trademarks (proprietor_name)")
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_combined ON trademarks (application_number)
+        WHERE instr(application_number, ',') > 0
+    """)
+    
     conn.commit()
     print(f"DEBUG: Initialized database {db_name} for {db_type} data.")
     return conn, cursor
@@ -523,18 +534,15 @@ def application_exists_in_db(application_number, db_type):
         cursor = conn.cursor()
         
         # Check for exact match or if the application number is part of a combined entry
+        # (combined numbers are comma separated)
         cursor.execute("""
-            SELECT COUNT(*) FROM trademarks 
-            WHERE application_number = ? 
-            OR application_number LIKE ? 
-            OR application_number LIKE ? 
-            OR application_number LIKE ?
-        """, (
-            application_number,
-            f"{application_number},%",  # starts with this app number
-            f"%,{application_number},%",  # in the middle
-            f"%,{application_number}"  # ends with this app number
-        ))
+            SELECT EXISTS (SELECT 1 FROM trademarks WHERE application_number = ?)
+                OR EXISTS (
+                    SELECT 1 FROM trademarks
+                    WHERE instr(application_number, ',') > 0
+                    AND instr(',' || application_number || ',', ',' || ? || ',') > 0
+                )
+        """, (application_number, application_number))
         
         count = cursor.fetchone()[0]
         conn.close()
@@ -1199,11 +1207,63 @@ def has_valid_journal_header(text):
             return True
     return False
 
+def save_mark_image(doc, xref, application_number, page_num):
+    """Save an advertised mark's image as PNG and return its path."""
+    pixmap = fitz.Pixmap(doc, xref)
+    if pixmap.colorspace is None or pixmap.colorspace.n != 3:
+        pixmap = fitz.Pixmap(fitz.csRGB, pixmap)
+    logo_path = os.path.join(JOURNAL_LOGO_DIR, f"{application_number}_page_{page_num}_img_0.png")
+    pixmap.save(logo_path)
+    return logo_path
+
+def extract_publication_layout(doc, pdf_path):
+    """Extract applications from the layout used since late 2026"""
+    image_paths = []
+    seen = set()
+    for record, pages in publication_layout.iter_applications(doc):
+        application_number = record['application_number']
+        if application_number in seen:
+            continue
+        seen.add(application_number)
+        if application_exists_anywhere(application_number):
+            print(f"DEBUG: Application {application_number} already exists in database. Skipping.")
+            continue
+        
+        mark_text = record.pop('mark_text')
+        xref = publication_layout.find_mark_image(pages)
+        logo_path = None
+        if xref:
+            logo_path = save_mark_image(doc, xref, application_number, pages[0].number)
+            image_paths.append(logo_path)
+        elif not mark_text:
+            print(f"⚠️ No word or image found for application {application_number}")
+        
+        insert_trademark_data({
+            **record,
+            'company_name': record['proprietor_name'],
+            'address_for_service': '',  # not printed in this layout
+            'logo_path': logo_path,
+            'logo_placeholder': None,
+            # As in the older layout, a mark with an image is a device mark
+            'word_mark': None if logo_path else mark_text,
+            'source_file': pdf_path,
+        })
+    
+    record_source_applications(pdf_path, seen)
+    print(f"DEBUG: Processed {len(seen)} unique applications in this session.")
+    return image_paths
+
 # Function to extract data from a PDF (journal or client)
 def extract_data_from_pdf(pdf_path, is_journal=True):
     print(f"DEBUG: Processing started at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     
     doc = fitz.open(pdf_path)
+    if is_journal and publication_layout.uses_publication_layout(doc):
+        try:
+            return extract_publication_layout(doc, pdf_path)
+        finally:
+            doc.close()
+    
     start_page = find_trademark_start_page(doc) if is_journal else 0
     print(f"DEBUG: Starting extraction from page {start_page} for {pdf_path}.")
     
@@ -1447,6 +1507,8 @@ def extract_data_from_pdf(pdf_path, is_journal=True):
             i += 1
     
     doc.close()
+    if is_journal:
+        record_source_applications(pdf_path, processed_applications)
     
     print(f"DEBUG: Processing completed at {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"DEBUG: Processed {len(processed_applications)} unique applications in this session.")
@@ -1470,6 +1532,12 @@ def process_trademarks(journal_pdf_path):
     init_visual_analyzer()
     
     extracted_images = extract_data_from_pdf(journal_pdf_path, is_journal=True)
+    
+    if not source_applications(journal_pdf_path):
+        raise NoApplicationsFound(
+            f"No trademark applications found in {os.path.basename(journal_pdf_path)}. "
+            "It may hold only notices, or the journal layout may have changed."
+        )
     
     print(f"✅ PDF processing complete. Extracted {len(extracted_images)} images.")
     print("🔍 Visual similarity checking was performed during processing.")
