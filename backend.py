@@ -20,6 +20,7 @@ from text_similarity import EnhancedTrademarkAnalyzer
 from text_extraction_groq import TextExtractor
 from test_visual_similarity import VisualSimilarityAnalyzer
 from journal_processor import process_trademarks, extract_data_from_pdf
+from journal_sources import rows_from_source
 
 # ================================
 # UTILITY FUNCTIONS
@@ -505,43 +506,14 @@ class DatabaseTrademarkAnalyzer:
             conn = sqlite3.connect(db_path)
             cursor = conn.cursor()
 
-            pdf_filename = os.path.basename(journal_pdf_path)
-            pdf_name_without_ext = os.path.splitext(pdf_filename)[0]
-
             cursor.execute('''
                 SELECT application_number, application_date, proprietor_name,
                        address, goods_services, logo_path, class,
                        entity_type, address_for_service, usage_details, location_of_use
                 FROM trademarks
                 WHERE logo_path IS NOT NULL AND logo_path != ''
-                AND source_file = ?
-                LIMIT ?
-            ''', (journal_pdf_path, limit))
-            results = cursor.fetchall()
-
-            if not results:
-                cursor.execute('''
-                    SELECT application_number, application_date, proprietor_name,
-                           address, goods_services, logo_path, class,
-                           entity_type, address_for_service, usage_details, location_of_use
-                    FROM trademarks
-                    WHERE logo_path IS NOT NULL AND logo_path != ''
-                    AND (source_file LIKE ? OR source_file LIKE ?)
-                    LIMIT ?
-                ''', (f'%{pdf_filename}', f'%{pdf_name_without_ext}%', limit))
-                results = cursor.fetchall()
-
-            if not results:
-                cursor.execute('''
-                    SELECT application_number, application_date, proprietor_name,
-                           address, goods_services, logo_path, class,
-                           entity_type, address_for_service, usage_details, location_of_use
-                    FROM trademarks
-                    WHERE logo_path IS NOT NULL AND logo_path != ''
-                    ORDER BY rowid DESC
-                    LIMIT ?
-                ''', (min(limit, 500000000000),))
-                results = cursor.fetchall()
+            ''')
+            results = rows_from_source(cursor, journal_pdf_path, limit)
 
             conn.close()
 
@@ -580,43 +552,14 @@ class DatabaseTrademarkAnalyzer:
             conn = sqlite3.connect(db_path)
             cursor = conn.cursor()
 
-            pdf_filename = os.path.basename(journal_pdf_path)
-            pdf_name_without_ext = os.path.splitext(pdf_filename)[0]
-
             cursor.execute('''
                 SELECT application_number, application_date, proprietor_name,
                        address, goods_services, word_mark, class,
                        entity_type, address_for_service, usage_details, location_of_use
                 FROM trademarks
                 WHERE word_mark IS NOT NULL AND word_mark != ''
-                AND source_file = ?
-                LIMIT ?
-            ''', (journal_pdf_path, limit))
-            results = cursor.fetchall()
-
-            if not results:
-                cursor.execute('''
-                    SELECT application_number, application_date, proprietor_name,
-                           address, goods_services, word_mark, class,
-                           entity_type, address_for_service, usage_details, location_of_use
-                    FROM trademarks
-                    WHERE word_mark IS NOT NULL AND word_mark != ''
-                    AND (source_file LIKE ? OR source_file LIKE ?)
-                    LIMIT ?
-                ''', (f'%{pdf_filename}', f'%{pdf_name_without_ext}%', limit))
-                results = cursor.fetchall()
-
-            if not results:
-                cursor.execute('''
-                    SELECT application_number, application_date, proprietor_name,
-                           address, goods_services, word_mark, class,
-                           entity_type, address_for_service, usage_details, location_of_use
-                    FROM trademarks
-                    WHERE word_mark IS NOT NULL AND word_mark != ''
-                    ORDER BY rowid DESC
-                    LIMIT ?
-                ''', (min(limit, 1000000),))
-                results = cursor.fetchall()
+            ''')
+            results = rows_from_source(cursor, journal_pdf_path, limit)
 
             conn.close()
 
