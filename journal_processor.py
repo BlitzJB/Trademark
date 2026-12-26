@@ -1056,10 +1056,6 @@ def extract_word_mark(lines, journal_line_idx):
         if re.match(r"Priority claimed from", line, re.I):
             continue
             
-        # Stop when we hit obvious company details patterns
-        if re.search(r"Individual|Company|Private Limited|Address for service", line, re.I):
-            break
-            
         # This line is likely part of the word mark
         word_mark_lines.append(line)
     
@@ -1214,6 +1210,13 @@ def extract_goods_services_multi_page(doc, start_page, start_line_idx, lines):
     return " ".join(goods_services_lines).strip()
 
 # Function to check if page has required journal header format
+def join_wrapped_header(text):
+    """
+    A few pages print the class, or the application date, on a line of its own
+    """
+    text = re.sub(r"(Trade Marks Journal No:[^\n]*\d)\s*\n\s*(Class\s+\d+)", r"\1 \2", text)
+    return re.sub(r"(?m)^(\d{5,8})[^\S\n]*\n(\d{2}/\d{2}/\d{4})[^\S\n]*$", r"\1 \2", text)
+
 def has_valid_journal_header(text):
     """
     Check if page has Trade Marks Journal No: , date, and class at the beginning
@@ -1291,7 +1294,7 @@ def extract_data_from_pdf(pdf_path, is_journal=True):
     
     for page_num in range(start_page, len(doc)):
         page = doc[page_num]
-        text = page.get_text("text")
+        text = join_wrapped_header(page.get_text("text"))
         
         # Check if page has valid journal header format
         if not has_valid_journal_header(text):
