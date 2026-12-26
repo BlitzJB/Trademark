@@ -82,6 +82,31 @@ def test_label_split_by_a_page_break():
     assert record["goods_services"] == "Class 5: Pills and creams"
 
 
+class Page:
+    def __init__(self, number, text):
+        self.number, self.text = number, text
+
+    def get_text(self, _):
+        return self.text
+
+    def search_for(self, _):
+        return []
+
+    def get_image_info(self, xrefs):
+        return []
+
+
+def test_notices_after_the_last_mark_are_not_part_of_it():
+    body = HEADER + "5\nव/ Description of\nGoods/Services\nClass 5: Pills\n" + FOOTER
+    texts = ["Trade Marks Journal No: 2291\nCLASS 5\n1\n",
+             body + "2\n", "BLUE\n3\n",  # the mark did not fit on its page
+             "CORRIGENDA\nAPPL NO\n882321\n4\n", body + "RED\n5\n", "NOTICE\n6\n"]
+    pages = [Page(number, text) for number, text in enumerate(texts)]
+    found = [(record["mark_text"], number)
+             for record, number, _ in publication_layout.iter_applications(pages)]
+    assert found == [("BLUE", 1), ("RED", 4)]
+
+
 def test_image_only_mark_has_no_text():
     page = HEADER + "5\nव/ Description of\nGoods/Services\nClass 5: Pills\n" + FOOTER + "12\n"
     record = publication_layout.parse_application([page])

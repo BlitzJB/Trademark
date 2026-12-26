@@ -1224,7 +1224,7 @@ def extract_publication_layout(doc, pdf_path):
     """Extract applications from the layout used since late 2026"""
     image_paths = []
     seen = set()
-    for record, pages in publication_layout.iter_applications(doc):
+    for record, page_num, mark_xref in publication_layout.iter_applications(doc):
         application_number = record['application_number']
         if application_number in seen:
             continue
@@ -1234,10 +1234,9 @@ def extract_publication_layout(doc, pdf_path):
             continue
         
         mark_text = record.pop('mark_text')
-        xref = publication_layout.find_mark_image(pages)
         logo_path = None
-        if xref:
-            logo_path = save_mark_image(doc, xref, application_number, pages[0].number)
+        if mark_xref:
+            logo_path = save_mark_image(doc, mark_xref, application_number, page_num)
             image_paths.append(logo_path)
         elif not mark_text:
             print(f"⚠️ No word or image found for application {application_number}")

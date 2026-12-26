@@ -25,6 +25,9 @@ BILINGUAL_LABELS = {
     "Used Since": "usage_details",
     "Jurisdiction": "location_of_use",
     "Advertised Trade Mark": "mark",
+    # Used by notices about well-known marks, which have no class.
+    "Description of Goods/Services": "goods_services",
+    "Correction": "correction",
 }
 # Labels whose English half wraps: (end of first line, second line).
 WRAPPED_LABELS = {
@@ -50,24 +53,35 @@ def uses_publication_layout(doc):
 
 
 def iter_applications(doc):
-    """Yield (record, pages) for each application, in journal order."""
+    """Yield (record, first page number, mark image xref) in journal order."""
     pages, texts = [], []
     for page in doc:
         text = page.get_text("text")
         if is_publication_page(text):
             if pages:
-                yield parse_application(texts), pages
-            pages, texts = [page], [text]
-        elif text.lstrip().startswith("Trade Marks Journal No:"):
-            # A divider such as "ADVERTISED APPLICATIONS CLASS 2".
-            if pages:
-                yield parse_application(texts), pages
+                yield _application(pages, texts)
             pages, texts = [], []
-        elif pages:
-            pages.append(page)
-            texts.append(text)
+        elif not pages:
+            # Front matter, class dividers and the notices after the last mark.
+            continue
+        pages.append(page)
+        texts.append(text)
+        # The mark is always printed last, so the application ends with it.
+        if _has_mark(pages, texts):
+            yield _application(pages, texts)
+            pages, texts = [], []
     if pages:
-        yield parse_application(texts), pages
+        yield _application(pages, texts)
+
+
+def _has_mark(pages, texts):
+    if not any("Advertised Trade Mark" in text for text in texts):
+        return False
+    return bool(parse_application(texts)["mark_text"] or find_mark_image(pages))
+
+
+def _application(pages, texts):
+    return parse_application(texts), pages[0].number, find_mark_image(pages)
 
 
 def parse_application(page_texts):
@@ -104,7 +118,8 @@ def parse_application(page_texts):
     conditions = _join(values, "conditions")
     if conditions != "N/A":
         notes.append(conditions)
-    for key, title in (("associated_marks", "Associated marks"),
+    for key, title in (("correction", "Correction"),
+                       ("associated_marks", "Associated marks"),
                        ("divisional", "Divisional application"),
                        ("priority", "Priority")):
         if values.get(key):
