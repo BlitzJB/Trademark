@@ -82,6 +82,12 @@ def test_label_split_by_a_page_break():
     assert record["goods_services"] == "Class 5: Pills and creams"
 
 
+def test_goods_label_of_the_first_issue_in_this_layout():
+    page = HEADER + "99 (Multi-Class)\nव/ Description of Goods\nClass 9: Radios\n" + FOOTER + "A\n1\n"
+    record = publication_layout.parse_application([page])
+    assert (record["class"], record["goods_services"]) == ("9", "Class 9: Radios")
+
+
 class Page:
     def __init__(self, number, text):
         self.number, self.text = number, text

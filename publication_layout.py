@@ -1,7 +1,7 @@
 """Reader for the "Trade Marks Publication Details" journal layout.
 
-The Trade Marks Registry switched to this layout between journal 2278
-(14/09/2026) and 2285 (02/11/2026). Every application starts on its own page
+The Trade Marks Registry switched to this layout with journal 2281
+(05/10/2026). Every application starts on its own page
 with bilingual labels ("<Hindi>/Application Number: 123"), and may continue on
 later pages that have no header.
 """
@@ -25,6 +25,7 @@ BILINGUAL_LABELS = {
     "Used Since": "usage_details",
     "Jurisdiction": "location_of_use",
     "Advertised Trade Mark": "mark",
+    "Description of Goods": "goods_services",  # journal 2281 only
     # Used by notices about well-known marks, which have no class.
     "Description of Goods/Services": "goods_services",
     "Correction": "correction",
