@@ -24,6 +24,8 @@ test names; 523 of 854 are word for word the same.
 | Real conflicts caught, corrected records | 733 of 741 | 733 | 733 | 733 |
 | Constructed conflicts caught | 381 of 381 | 381 | 381 | 381 |
 
+With the visual alarms published later the same day, a separate rerun gave 3,240 flags before, and 3,103 and 3,099 after, at the same recall.
+
 The whole load falls by only 4%, because most flags come from other alarms.
 
 Translation pairs that were not used to choose anything, all alarms together: 65 of 83 caught, against 58 today. This was measured
@@ -41,7 +43,8 @@ harmless near miss.
 
 ## Running it
 
-Needs `wordfreq`, `nltk` with WordNet, and what `filing_alarms.py` needs. Run it after `filing_alarms` and `same_goods`, and before `flag_filter`.
+Install first: `wordfreq`, `nltk` with WordNet, and what `filing_alarms.py` needs. Without the first two, `tests/test_translations.py`
+is skipped, not failed. Run it after `filing_alarms` and `same_goods`, and before `flag_filter`.
 
     python -m evals.translations --dictionary foreign-words.tsv --today RESULTS --models DIR --corpus DIR --week SUITE --classes FILE...
         --clients FILE... --readings FILE... --list-missing NAMES.txt
