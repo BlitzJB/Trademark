@@ -4,6 +4,8 @@
     WORK/store/lettering.json   where the words are in each picture
     WORK/vec/*.npz              vectors made on the GPU           WORK/sc/*.pkl   normalised scores
 """
+import functools
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,3 +36,25 @@ def save(name, value):
 
 def key(source, mark_id):
     return f"{source}__{mark_id}".replace("/", "_")
+
+
+def old(name, empty):
+    """What an earlier run saved, so that new marks can be added without redoing the rest."""
+    return load(name) if (WORK / name).exists() else empty
+
+
+@functools.lru_cache(None)
+def fingerprint(*paths):
+    """A short hash of what these files hold, so a saved result is only reused for the very same input."""
+    h = hashlib.blake2b(digest_size=8)
+    for path in paths:
+        h.update(Path(path).name.encode())
+        with open(path, "rb") as f:
+            while block := f.read(1 << 22):
+                h.update(block)
+    return h.hexdigest()
+
+
+def model_files(model):
+    """Everything saved for one model: its vectors for each kind of look, and for typed names."""
+    return sorted(p for kind in ("", "_plain", "_figures", "_text") if (p := WORK / f"vec/{model}{kind}.npz").exists())

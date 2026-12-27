@@ -2,6 +2,8 @@
 
     VISUAL_WORK=work python -m evals.visual_alarms.prepare        # about 15 minutes on 4 cores
 
+Run it again after marks are added: only the new ones are done.
+
 Needs rapidocr. Fonts for Indian scripts go in WORK/fonts/<Script>.ttf (Noto Sans <Script> Bold).
 """
 import random
@@ -13,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from ..matchers import open_image
-from .common import CORPUS, SCRIPTS, SOURCES, WORK, jsonl, key, load, save
+from .common import CORPUS, SCRIPTS, SOURCES, WORK, jsonl, key, load, old, save
 
 PLAIN_FONTS = ["/usr/share/fonts/truetype/freefont/FreeSansBold.ttf", "/usr/share/fonts/truetype/freefont/FreeSerif.ttf"]
 CJK_FONT = "/usr/share/fonts/opentype/unifont/unifont_jp.otf"
@@ -103,17 +105,22 @@ def main():
     marks = {s: jsonl(folder / "marks.jsonl") for s, folder in SOURCES.items()}
     index = {key(s, m["id"]): str(SOURCES[s] / m["image"]) for s, ms in marks.items() for m in ms if m.get("image")}
     with ProcessPoolExecutor() as pool:
-        list(pool.map(shrink, index.items(), chunksize=64))
+        list(pool.map(shrink, [(k, p) for k, p in index.items() if not (WORK / f"store/img/{k}.png").exists()], chunksize=64))
     save("store/index.json", index)
     save("store/roles.json", roles(index))
     watch = [m for part in ("open", "heldout") for m in jsonl(CORPUS / f"background/clients-{part}.jsonl")]
     typed = {m["text"] for m in watch + [m for s in ("open", "held", "w1", "w2") for m in marks[s]] if (m.get("text") or "").strip()}
-    save("store/drawn_names.json", sorted(typed))
-    save("store/texts.json", sorted(typed | {m["text"] for m in marks["cmad"] if m.get("image") and m.get("text")}))
+    # a drawn name is known by its place in this list, so new names go at the end
+    drawn, texts = old("store/drawn_names.json", []), old("store/texts.json", [])
+    new = sorted(typed - set(drawn))
+    everything = typed | {m["text"] for m in marks["cmad"] if m.get("image") and m.get("text")}
+    save("store/drawn_names.json", drawn + new)
+    save("store/texts.json", texts + sorted(everything - set(texts)))
     with ProcessPoolExecutor() as pool:
-        list(pool.map(draw_name, [(i, t, s) for i, t in enumerate(sorted(typed)) for s in (0, 1)], chunksize=100))
+        list(pool.map(draw_name, [(i, t, s) for i, t in enumerate(new, len(drawn)) for s in (0, 1)], chunksize=100))
+    lettering = old("store/lettering.json", {})
     with Pool(initializer=start_reader) as pool:
-        lettering = dict(pool.imap_unordered(find_lettering, index, chunksize=16))
+        lettering.update(pool.imap_unordered(find_lettering, [k for k in index if k not in lettering], chunksize=16))
     save("store/lettering.json", lettering)
 
 

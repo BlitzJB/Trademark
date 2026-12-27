@@ -2,20 +2,27 @@
 
 A raw likeness means little by itself: a plain word mark is "like" thousands of others. So each score is
 compared with the 200 neutral marks most like the client, and the 200 neutral clients most like the application,
-and expressed in standard deviations above them. Neutral marks come from journal issue 2291, which is in no test.
+and expressed in standard deviations above them. Neutral marks come from journal issue 2291. The constructed
+and near-miss cases were partly built from that issue; leaving their copies out changes no result.
 """
 import json
 import pickle
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
-from .common import CORPUS, SOURCES, WORK, jsonl, key, load
+from .common import CORPUS, SOURCES, WORK, fingerprint, jsonl, key, load
+from .describe import read as described
 
 SYMBOLS, LETTERS = ["sym0", "sym1", "sym2"], ["txt", "txt0"]
 CROPS = ["c0", "c1", "c2", "c3", "c4", "L", "R", "T"]
 PIECES = ["bart", "bsym0", "bsym1", "k0", "k1", "k2", "k3", "b0", "b1", "b2", "b3", "bL", "bR", "bT"]
+COLOUR, BOXED = [f"{k}{i}" for i in range(6) for k in "fhi"], [f"{k}{i}" for i in range(6) for k in "gmno"]  # figures.py
+OWN_LEVEL = {"own-boxed": ["bfull", *BOXED], "own-colour": ["bfull", *COLOUR], "own-figure": ["bfull", *COLOUR, *BOXED],
+             "own-piece": ["bfull", *PIECES], "own-all": ["bfull", *PIECES, *COLOUR, *BOXED],
+             "own-part": ["full", "art", *SYMBOLS, "L", "R", "T"], "own-crop": ["full", "art", *SYMBOLS, *CROPS]}  # each look on its own level, see look_check
 # check: (looks of the client, looks of the application). DRAWING is the logo with its words painted out.
 CHECKS = {
     "whole": [(["full"], ["full"])],
@@ -27,6 +34,9 @@ CHECKS = {
     "plain-whole": [(["bfull"], ["bfull"])],
     "plain-piece": [(["bfull"], PIECES), (PIECES, ["bfull"])],
     "piece-piece": [(PIECES, PIECES)],
+    "colour-figure": [(COLOUR, COLOUR), (["bfull"], COLOUR), (COLOUR, ["bfull"])],
+    "boxed-figure": [(BOXED, BOXED), (["bfull"], BOXED), (BOXED, ["bfull"])],
+    "any-figure": [(COLOUR + BOXED, COLOUR + BOXED), (["bfull"], COLOUR + BOXED), (COLOUR + BOXED, ["bfull"])],
 }
 
 
@@ -52,6 +62,8 @@ class Data:
     def __init__(self, part="open"):
         self.part, source, self.roles = part, "open" if part == "open" else "held", load("store/roles.json")
         self.lettering = load("store/lettering.json")
+        # the word finder reads nothing in 3% of logos, and half of those do have words: ask the describer before calling a logo wordless
+        self.wordless = {k for k, answer in load("vec/describe.json").items() if not self.lettering[k][0] and len(described(answer)["text"]) < 2}
         neutral, self.week = journal("w1"), journal("w2")
         self.neutral = {k: [m for m in neutral if m.kind == k] for k in "IT"}
         chosen = set(self.roles["cal"])
@@ -63,6 +75,25 @@ class Data:
         self.watch = [Mark(m["id"], self.roles[part + "_bg"].get(m["id"]), m["text"]) for m in watch]
         self.brand = {m["id"]: m["brand"] for m in watch}
         self._same = {}
+        self.files = [*(SOURCES[s] / "marks.jsonl" for s in ("w1", "w2")), *(CORPUS / part / f for f in ("marks.jsonl", "pairs.jsonl")),
+                      CORPUS / f"background/clients-{part}.jsonl", *(WORK / f"store/{f}.json" for f in ("roles", "lettering", "drawn_names", "texts")), WORK / "vec/describe.json"]
+
+    def cases(self):
+        """The answers. Only for the reports, never for a cut-off."""
+        return {c["case_id"]: c for c in jsonl(CORPUS / self.part / "cases.jsonl")}
+
+    def first_records(self):
+        """{pair: case} without the corrected records, which are reported on their own."""
+        return {p["pair_id"]: p["case_id"] for p in self.pairs if p.get("record") != "corrected"}
+
+    def every_mark(self):
+        return [*self.neutral["I"], *self.neutral["T"], *self.week, *self.marks.values(), *self.watch]
+
+    def require(self, what, pictures, names):
+        """Stop when a mark has no vector: it would otherwise be skipped and look like a mark that never trips."""
+        lost = [m.id for m in self.every_mark() if (m.image not in pictures if m.image else names is not None and m.text not in names)]
+        if lost:
+            raise SystemExit(f"{what}: {len(lost)} marks have no saved vector, for example {', '.join(lost[:5])}. Embed them first.")
 
     def name(self, mark):
         text = " ".join(self.lettering[mark.image][1]) if mark.image else mark.text or ""
@@ -86,20 +117,23 @@ class Data:
 
 
 class Vectors:
-    def __init__(self, model, data, project=None):
-        z = np.load(WORK / f"vec/{model}.npz")
-        self.v = z["v"].astype(np.float32)
+    def __init__(self, model, data, project=None, kind=""):
+        """kind: "" for the usual looks, "plain" for the plain-style ones, "figures" for those plus every figure alone."""
+        files = [np.load(WORK / f"vec/{model}{k}.npz") for k in {"": [""], "plain": ["_plain"], "figures": ["_plain", "_figures"]}[kind]]
+        ids, looks, self.v = (np.concatenate([z[f] for z in files]) for f in ("id", "view", "v"))
+        self.v = self.v.astype(np.float32)
         if project is not None:
             self.v = self.v @ project
             self.v /= np.linalg.norm(self.v, axis=1, keepdims=True)
-        self.at = {pair: i for i, pair in enumerate(zip(z["id"], z["view"]))}
-        self.lettering = data.lettering
+        self.at = {pair: i for i, pair in enumerate(zip(ids, looks))}
+        self.wordless = data.wordless
         self.drawn = {t: i for i, t in enumerate(load("store/drawn_names.json"))}
         text = WORK / f"vec/{model}_text.npz"
         self.texts, self.text_at = None, {}
+        self.pictures = {k for k, look in self.at if look in ("full", "bfull")}
         if text.exists():
             t = np.load(text)
-            self.texts, self.text_at = {k: t[k].astype(np.float32) for k in ("raw", "logo")}, {n: i for i, n in enumerate(t["id"])}
+            self.texts, self.text_at = {k: t[k].astype(np.float32) for k in ("raw", "logo", "pic")}, {n: i for i, n in enumerate(t["id"])}
 
     def looks(self, marks, wanted):
         """Vectors for these looks, and which mark each belongs to."""
@@ -109,7 +143,7 @@ class Vectors:
                 found = [self.at.get((f"rend{s}__{self.drawn[m.text]}", "full")) for s in (0, 1)] if m.text in self.drawn else []
             elif wanted == "DRAWING":  # a wordless logo is its own drawing; a words-only logo has none
                 found = [self.at.get((m.image, "art"))]
-                if found == [None] and not self.lettering[m.image][0]:
+                if found == [None] and m.image in self.wordless:
                     found = [self.at.get((m.image, "full"))]
             else:
                 found = [self.at.get((m.image, w)) for w in wanted]
@@ -141,9 +175,47 @@ def picture_check(vectors, check):
     return f
 
 
-def name_check(vectors, prompt):
-    """A typed name against a picture, or another typed name, with no drawing step."""
-    side = lambda marks: vectors.looks(marks, ["full", "txt"]) if marks[0].image else vectors.typed(marks, prompt)
+def look_check(vectors, data, looks):
+    """Like picture_check, but every look is first measured against its own neutral likenesses.
+
+    With many looks a side, the best raw match is nearly always two ordinary letters. An O resembles thousands of
+    neutral pieces and a leaping cat almost none, so each look gets its own mean and spread before the best is taken."""
+    levels = {}
+
+    def level(marks, neutral):
+        """Per look of these marks: vectors, owner, mean and spread of its 200 closest neutral marks. The three closest are
+        left out for everyone, because a neutral mark would otherwise be compared with itself."""
+        key = tuple(m.image for m in marks), id(neutral)
+        if key not in levels:
+            v, owner = vectors.looks(marks, looks)
+            theirs, their_owner = vectors.looks(neutral, looks)
+            starts = np.flatnonzero(np.r_[True, np.diff(their_owner) > 0])
+            mean, sd = np.zeros(len(v), np.float32), np.ones(len(v), np.float32)
+            for i in range(0, len(v), 1000):
+                top = -np.partition(-np.maximum.reduceat(v[i:i + 1000] @ theirs.T, starts, axis=1), 200, axis=1)[:, :200]
+                top = -np.sort(-top, axis=1)[:, 3:]
+                mean[i:i + 1000], sd[i:i + 1000] = top.mean(1), np.maximum(top.std(1), 5e-3)
+            levels[key] = v, owner, mean, sd
+        return levels[key]
+
+    def f(clients, applications):
+        v, owner, mean, sd = level(clients, data.neutral["I"])
+        w, w_owner, w_mean, w_sd = level(applications, data.neutral_clients["I"])
+        out = np.full((len(clients), len(applications)), np.nan, np.float32)
+        if len(v) and len(w):
+            rows, columns = (np.flatnonzero(np.r_[True, np.diff(o) > 0]) for o in (owner, w_owner))
+            for a, b in zip(rows, np.r_[rows[1:], len(v)]):
+                s = v[a:b] @ w.T
+                s = 0.5 * ((s - mean[a:b, None]) / sd[a:b, None] + (s - w_mean) / w_sd)
+                out[owner[a], w_owner[columns]] = np.maximum.reduceat(s.max(0), columns)
+        return out
+    return f
+
+
+def name_check(vectors, prompt, looks=("full", "txt")):
+    """A typed name against a picture, or another typed name, with no drawing step. With prompt "pic" it asks whether the
+    picture shows what the name names, so the looks must have no words in them."""
+    side = lambda marks: vectors.looks(marks, looks) if marks[0].image else vectors.typed(marks, prompt)
     return lambda clients, applications: best(*side(clients), len(clients), *side(applications), len(applications))
 
 
@@ -154,6 +226,9 @@ def tile_check(model, field):
 
 
 NO_DRAWING = re.compile(r"\b(logo|text|words?|script|letters?|lettering|typography|monogram|font|calligraphy|name|numbers?|abstract|initials|signature|brand)\b")
+
+
+PLAIN_SHAPE = re.compile(r"\b(circles?|squares?|rectangles?|triangles?|lines?|ovals?|geometric|emblem|badge|shapes?|symbols?|ornament|border|frame|swirls?|banner|ribbon|icon)\b")
 
 
 def nameable(answer):
@@ -172,6 +247,20 @@ def idea_check(model, field):
         there = [j for j, m in enumerate(marks) if (m.image in at if m.image else m.text in names)]
         rows = [said[at[marks[j].image]] if marks[j].image else typed[names[marks[j].text]] for j in there]
         return np.stack(rows) if rows else np.zeros((0, said.shape[1]), np.float32), np.array(there, int)
+    return lambda clients, applications: best(*side(clients), len(clients), *side(applications), len(applications))
+
+
+def figure_words_check(model):
+    """The closest two figures of the two logos, by what a vision model calls them. Generic names (circle, emblem) are left out."""
+    z, rows = np.load(WORK / "vec/figure_words.npz"), {}
+    for i, (k, what) in enumerate(zip(z["id"], z["what"])):
+        if not NO_DRAWING.search(what) and not PLAIN_SHAPE.search(what):
+            rows.setdefault(k, []).append(i)
+    v = z["v"].astype(np.float32)
+
+    def side(marks):
+        found = [(i, j) for j, m in enumerate(marks) for i in rows.get(m.image, [])]
+        return v[[i for i, _ in found]], np.array([j for _, j in found], int)
     return lambda clients, applications: best(*side(clients), len(clients), *side(applications), len(applications))
 
 
@@ -221,8 +310,11 @@ def cutoff(neutral, strictness):
     return float(np.partition(x, -n - 1)[-n - 1])
 
 
-def cached(data, name, make):
-    path = WORK / f"sc/{data.part}__{name}.pkl"
+def cached(data, name, inputs, make):
+    """Scores are saved under a hash of the marks, the weeks, the vectors and this code, so they cannot be reused for others."""
+    here = Path(__file__).parent
+    code = [here / f for f in ("scores.py", "train.py")]
+    path = WORK / f"sc/{data.part}__{name}__{fingerprint(*data.files, *code, *inputs)}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())
     path.parent.mkdir(parents=True, exist_ok=True)

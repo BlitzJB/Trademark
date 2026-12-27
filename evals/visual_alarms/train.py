@@ -8,10 +8,11 @@ Only the corpus's names are read here, to leave out every training mark that sha
 """
 import collections
 import re
+from pathlib import Path
 
 import numpy as np
 
-from .common import CORPUS, SOURCES, WORK, jsonl, key
+from .common import CORPUS, SOURCES, WORK, fingerprint, jsonl, key
 
 
 def _plain(text):
@@ -82,7 +83,9 @@ def symbol(vectors, data):
 
 
 def layer(kind, model, vectors, data):
-    path = WORK / f"sc/{kind}_{model}.npy"
+    inputs = [Path(__file__), WORK / f"vec/{model}.npz", SOURCES["cmad"] / "marks.jsonl", SOURCES["cmad"] / "pairs.jsonl",
+              SOURCES["w1"] / "marks.jsonl", *(CORPUS / part / "marks.jsonl" for part in ("open", "heldout"))]
+    path = WORK / f"sc/{kind}_{model}_{fingerprint(*inputs)}.npy"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         np.save(path, {"safety": safety, "symbol": symbol}[kind](vectors, data))

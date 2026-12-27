@@ -10,7 +10,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from .common import WORK, load, save
+from .common import WORK, load, old, save
 
 MODEL = "Qwen/Qwen3-VL-8B-Instruct-FP8"
 FIELDS = ("text", "picture", "subject", "pose", "colours", "type")
@@ -34,7 +34,8 @@ def write():
     keys = sorted(k for k in load("store/index.json") if not k.startswith("cmad"))
     model = LLM(MODEL, max_model_len=2048, gpu_memory_utilization=0.92, limit_mm_per_prompt={"image": 1, "video": 0}, max_num_seqs=96)
     prompt = f"<|im_start|>user\n<|vision_start|><|image_pad|><|vision_end|>{QUESTION}<|im_end|>\n<|im_start|>assistant\n"
-    out = {}
+    out = old("vec/describe.json", {})
+    keys = [k for k in keys if k not in out]
     for i in range(0, len(keys), 1000):
         batch = keys[i:i + 1000]
         answers = model.generate([{"prompt": prompt, "multi_modal_data": {"image": small(k)}} for k in batch], SamplingParams(temperature=0, max_tokens=200), use_tqdm=False)

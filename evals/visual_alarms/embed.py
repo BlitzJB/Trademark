@@ -1,8 +1,9 @@
 """Turn every look of every picture into a vector, and every typed name where the model reads text. Wants a GPU.
 
-    python -m evals.visual_alarms.embed MODEL [--plain]      writes WORK/vec/MODEL[_plain].npz and MODEL_text.npz
+    python -m evals.visual_alarms.embed MODEL [--plain | --figures]      writes WORK/vec/MODEL[_plain|_figures].npz and MODEL_text.npz
 
-MODEL is one of the names below. --plain embeds the plain-style whole logo and its pieces instead.
+Pictures and names that already have vectors are skipped. MODEL is one of the names below. --plain embeds the plain-style whole logo and its pieces instead;
+--figures embeds every figure on its own (run `figures find` first).
 """
 import argparse
 import multiprocessing as mp
@@ -14,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 from .common import WORK, load
+from .figures import figure_views
 from .views import PARTS, TURNED, plain_views, square, views
 
 CLIP = {"peb": ("PE-Core-B-16", "meta", 224), "pel": ("PE-Core-L-14-336", "meta", 336),
@@ -25,17 +27,25 @@ ALL = ["full"] + TURNED + PARTS
 
 
 def wanted(model, key):
-    if key.startswith("rend"):
+    if key.startswith("rend") or model in UNIVERSAL or model == "pebig":
         return ["full"]
-    if key.startswith("cmad") or model in UNIVERSAL or model == "pebig":
+    if key.startswith("cmad"):
         return ["full", "art"]
     return [v for v in ALL if v not in ("gray", "r90", "r270", "inv")] if model in IMAGE_ONLY else ALL
 
 
+def extend(path, new):
+    """Add rows to a saved file of vectors, or start one."""
+    if path.exists():
+        saved = np.load(path)
+        new = {k: np.concatenate([saved[k], v]) for k, v in new.items()}
+    np.savez(path, **new)
+
+
 def looks_of(job):
-    key, boxes, looks, size = job
+    key, boxes, looks, size, figures = job
     image = Image.open(WORK / f"store/img/{key}.png").convert("RGB")
-    found = plain_views(image, boxes) if looks == "plain" else views(image, boxes, looks)
+    found = figure_views(image, figures) if looks == "figures" else plain_views(image, boxes) if looks == "plain" else views(image, boxes, looks)
     return [(key, name, square(v).resize((size, size), Image.BICUBIC)) for name, v in found.items()]
 
 
@@ -83,19 +93,25 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model", choices=[*CLIP, *IMAGE_ONLY, *UNIVERSAL])
     ap.add_argument("--plain", action="store_true")
+    ap.add_argument("--figures", action="store_true")
     args = ap.parse_args()
     lettering, keys = load("store/lettering.json"), sorted(load("store/index.json"))
-    if args.plain:
+    kind = "plain" if args.plain else "figures" if args.figures else ""
+    if kind:
         keys = [k for k in keys if not k.startswith("cmad")]
-    elif args.model in IMAGE_ONLY:
+    elif args.model in IMAGE_ONLY or args.model in UNIVERSAL:  # drawn names and training pictures are not needed
         keys = [k for k in keys if not k.startswith("cmad")]
     else:
         styles = (0, 1) if args.model in ("pel", "so384") else (0,)
         keys = [k for k in keys if len(styles) == 2 or not k.startswith("cmad")]
         keys += [f"rend{s}__{i}" for s in styles for i in range(len(load("store/drawn_names.json")))]
+    answers = load("vec/figures.json") if args.figures else {}
     size = {**{k: v[2] for k, v in CLIP.items()}, **{k: v[1] for k, v in {**IMAGE_ONLY, **UNIVERSAL}.items()}}[args.model]
-    jobs = [(k, lettering.get(k, [[]])[0], "plain" if args.plain else wanted(args.model, k), size) for k in keys]
+    jobs = [(k, lettering.get(k, [[]])[0], kind or wanted(args.model, k), size, answers.get(k)) for k in keys]
 
+    path, text_path = WORK / f"vec/{args.model}{'_' + kind if kind else ''}.npz", WORK / f"vec/{args.model}_text.npz"
+    done = set(np.load(path)["id"]) if path.exists() else set()
+    jobs = [j for j in jobs if j[0] not in done]
     cv2.setNumThreads(1)
     pool = ProcessPoolExecutor(min(24, os.cpu_count() or 4), mp_context=mp.get_context("fork"))
     list(pool.map(looks_of, jobs[:48]))  # start the workers before the GPU is touched
@@ -118,12 +134,14 @@ def main():
     if waiting:
         flush(waiting)
     (WORK / "vec").mkdir(exist_ok=True)
-    np.savez(WORK / f"vec/{args.model}{'_plain' if args.plain else ''}.npz", id=np.array(ids), view=np.array(looks), v=np.concatenate(vectors))
-    if texts and not args.plain:
-        names = load("store/texts.json")
+    if vectors:
+        extend(path, {"id": np.array(ids), "view": np.array(looks), "v": np.concatenate(vectors)})
+    known = set(np.load(text_path)["id"]) if text_path.exists() else set()
+    names = [n for n in load("store/texts.json") if n not in known]
+    if texts and names and not kind:
         out = {tag: np.concatenate([texts([p.format(n) for n in names[i:i + 256]]) for i in range(0, len(names), 256)]).astype(np.float16)
                for tag, p in PROMPTS.items()}
-        np.savez(WORK / f"vec/{args.model}_text.npz", id=np.array(names), **out)
+        extend(text_path, {"id": np.array(names), **out})
 
 
 if __name__ == "__main__":
