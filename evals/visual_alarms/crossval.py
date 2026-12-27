@@ -10,7 +10,7 @@ import sys
 
 import numpy as np
 
-from .alarms import ALARMS, Checks
+from .alarms import ALARMS, STRICTER, Checks
 from .curve import other_alarms
 from .scores import CHECKS, Data, cutoff
 
@@ -37,7 +37,7 @@ def trips(checks, check, kinds, strictness):
     """(cases tripped, {(client brand, application)} tripped in the real week)"""
     data = checks.data
     s = checks.scores(check, [kinds])
-    at = cutoff(s["cal"][kinds], strictness)
+    at = cutoff(s["cal"][kinds], strictness) + STRICTER.get(check, 0)
     case_of = data.first_records()
     cases = {case_of[p] for p, (_, v) in s["pair"].items() if v > at and p in case_of}
     week = set()

@@ -28,12 +28,17 @@ ALARMS = {
                                   "pel+symbol own-part": ["II"], "pel+symbol own-boxed": ["II"], "pel+symbol own-colour": ["II"], "dinol own-part": ["II"],
                                   "pel+symbol own-window": ["II"], "details device-on-pack": ["II"], "details drawing-on-pack": ["II"],
                                   "same-object pel+symbol own-boxed": ["II"]},
-    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"], "same-thing same-goods": ["II"]},
+    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"]},
+    "same thing, same goods": {"same-thing same-goods": ["II"]},
     "typed name against logo": {"pel name-raw": ["TI", "IT"], "so384 name-logo": ["TI", "IT"], "qwen8b name-raw": ["TI", "IT"], "gemma name-raw": ["TI", "IT"]},
     "typed names, drawn": {"pel+safety whole": ["TT"], "so384+safety whole": ["TT"]},
     "typed names, not drawn": {"pel name-raw": ["TT"], "pel name-logo": ["TT"], "so384 name-logo": ["TT"],
                                "qwen8b name-raw": ["TT"], "qwen8b name-logo": ["TT"], "gemma name-raw": ["TT"], "gemma name-logo": ["TT"]},
 }
+
+# Added to the cut-off of these checks: more than half of their trips in a real week scored within 1 of it, and no conflict rested on
+# those alone, on the open part or in 92 outside disputes.
+STRICTER = {"idea+gemma pic": 1.0, "idea+gemma figures": 1.0}
 
 
 class Checks:
@@ -122,7 +127,7 @@ def run(data, strictness, alarms=ALARMS):
     for alarm, members in alarms.items():
         for check, kinds in members.items():
             s = checks.scores(check, kinds)
-            at = {ab: cutoff(neutral, strictness) for ab, neutral in s["cal"].items()}
+            at = {ab: cutoff(neutral, strictness) + STRICTER.get(check, 0) for ab, neutral in s["cal"].items()}
             cutoffs += [(alarm, check, ab, strictness, round(v, 4)) for ab, v in at.items()]
             for pair, (ab, v) in s["pair"].items():
                 pairs[pair, alarm] = max(pairs.get((pair, alarm), -99), v - at[ab])
@@ -138,7 +143,7 @@ def unjudged(data, pairs, alarms=ALARMS):
     out = []
     for alarm, members in alarms.items():
         judges = {ab for kinds in members.values() for ab in kinds}
-        why = "the vision model named nothing specific in one of the pictures, or in both" if alarm == "picture idea in words" else "nothing to compare on one side"
+        why = "the vision model named nothing specific in one of the pictures, or in both" if alarm in ("picture idea in words", "same thing, same goods") else "nothing to compare on one side"
         for p in data.pairs:
             client, application = data.marks[p["client_id"]], data.marks[p["application_id"]]
             if client.kind + application.kind in judges and (p["pair_id"], alarm) not in pairs:

@@ -7,7 +7,7 @@ client mark against the applications of the OTHER cases from that source, which 
 """
 import numpy as np
 
-from .alarms import ALARMS, Checks
+from .alarms import ALARMS, STRICTER, Checks
 from .common import CORPUS, jsonl
 from .scores import Data, cutoff, normal, spread
 
@@ -18,7 +18,7 @@ def main(strictness=0.5):
     start = lambda case: data.name(type("M", (), {"image": None, "text": cases[case]["client"]}))[:4]
     print("check | kinds | source | own cases that trip | other cases' applications that trip, per 10,000")
     for check, kinds in dict.fromkeys((c, k) for members in ALARMS.values() for c, ks in members.items() for k in ks):
-        f, at = checks.function(check), cutoff(checks.scores(check, [kinds])["cal"][kinds], strictness)
+        f, at = checks.function(check), cutoff(checks.scores(check, [kinds])["cal"][kinds], strictness) + STRICTER.get(check, 0)
         ours, theirs = data.neutral_clients[kinds[0]], data.neutral[kinds[1]]
         pairs = [p for p in data.pairs if data.marks[p["client_id"]].kind + data.marks[p["application_id"]].kind == kinds]
         for source in sorted({cases[p["case_id"]]["source"] for p in pairs}):

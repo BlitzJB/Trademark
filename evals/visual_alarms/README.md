@@ -20,8 +20,8 @@ The tables by strictness, by alarm and on unseen cases below are from round 2. "
 | Real conflicts caught, corrected records | 661 | 738 (737 without 0449) |
 | Constructed conflicts caught | 365 of 381 | |
 | Harmless near misses that trip | 51 of 253 | |
-| Trips per client in a real week (journal 2292) | 9.0 | 42.0 |
-| ... the 33 clients with a logo | 19.7 | **66.0** |
+| Trips per client in a real week (journal 2292) | 8.4 | 41.5 |
+| ... the 33 clients with a logo | 17.9 | **64.4** |
 | ... the 67 clients with only names | 3.7 | 30.1 |
 
 Plan the agent step on the two client groups, not on the average. The other alarms alone catch 692 at 36.5 trips.
@@ -78,7 +78,8 @@ only, and these packs were scored afterwards. The figures are for the detail mat
   score, so the cut-off itself leaves out things on more than about 1% of logos: lions, cows and peacocks count, lotuses and crowns do not.
 - Pictures with too few details are now unknown instead of 0.
 
-Recall is unchanged (647 alone; all alarms unchanged). Load: visual 8.5 to 9.0 trips per client a week, all alarms +0.4.
+Recall is unchanged (647 alone; all alarms unchanged). Load: visual 8.5 to 9.0 trips per client a week, all alarms +0.4; the
+higher bar on picture names then took the visual load to 8.4 and all alarms down by 0.5.
 
 ### Changes in round 2: a client's device on someone else's pack
 
@@ -128,7 +129,10 @@ are cut to their left third, and what matches is largely the cut triangle.
    nearly always two ordinary letters, so in the "own" checks each cut-out is measured against its own neutral
    likenesses first. PUMA against SOL is caught by the names
    of the figures ("leaping cat", "silhouette of a leaping animal"), not by the cut-outs, which need strictness 1 or more.
-5. **Strictness** is one number for all checks: how often a neutral client mark may trip the check in a neutral
+5. The two checks on what a drawing is called need 1 more than their cut-off. Of the 142 weekly trips of that alarm, 81 were
+   weaker than that, and no conflict rested on those alone: not on the open part, in 30 Indian court disputes or in 62 pack disputes.
+   This bar was chosen on the open part. "Same thing, same goods" is an alarm of its own, without the higher bar, because no case tests it.
+6. **Strictness** is otherwise one number for all checks: how often a neutral client mark may trip the check in a neutral
    week. The cut-offs follow from it and from journal issue 2291 alone. The cases never set a cut-off.
 
 ## Universal models: is drawing the name first still needed?
