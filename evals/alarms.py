@@ -7,6 +7,7 @@ decide a trip; the safety net is itself one alarm, built from several scores.
 """
 import re
 from collections import Counter
+from os.path import commonprefix
 from functools import lru_cache
 from pathlib import Path
 
@@ -88,6 +89,11 @@ class RareRun(NameMatcher):
         return out
 
 
+    def why(self, client, application):
+        shared = self._runs(client) & self._runs(application)
+        return max(shared, key=lambda r: (len(r), -len(self.where.get(r, ()))), default="")
+
+
 # -- short codes, initials and numbers ---------------------------------------------------------
 
 NUMBERS = {word: str(i) for words in (
@@ -162,6 +168,9 @@ class ShortCode(NameMatcher):
         core = [w for w in words if w not in LITTLE] or words
         whole = "".join(core)
         initials = "".join(w[0] for w in core) if len(core) > 1 else ""
+        # THE TIMES OF INDIA is known as TOI: the little words can count too, and a first THE need not.
+        every = "".join(w[0] for w in words)
+        others = {i for i in (every, every[words[:1] == ["the"]:]) if len(i) > 2} - {initials}
         # A run of single letters is one code: D & D is DD.
         joined, run = set(), ""
         for w in core + ["  "]:
@@ -174,40 +183,53 @@ class ShortCode(NameMatcher):
         tokens |= spoken_numbers(name)
         for word in core:
             tokens |= set(re.findall(r"\d{2,}", word))
-        return whole, initials, {t for t in tokens if len(t) > 1 or t.isdigit()}, re.sub(r"\d+", "#", whole)
+        return whole, initials, {t for t in tokens if len(t) > 1 or t.isdigit()}, re.sub(r"\d+", "#", whole), others
+
+    def _keys(self, name):
+        whole, initials, tokens, shape, others = self._views(name)
+        return {("whole", whole), ("initials", initials), ("shape", shape)} | {("token", t) for t in tokens} | {("initials", i) for i in others}
 
     def fit(self, names):
         self.total, self.index = len(names), {}
         for i, name in enumerate(names):
-            whole, initials, tokens, shape = self._views(name)
-            for key in {("whole", whole), ("initials", initials), ("shape", shape)} | {("token", t) for t in tokens}:
+            for key in self._keys(name):
                 self.index.setdefault(key, []).append(i)
+
+    def _tries(self, name):
+        """[(kind, key, weight)] to look for among the applications."""
+        whole, initials, tokens, shape, others = self._views(name)
+        tries = [("whole", whole, 1.0)]
+        if 2 <= len(whole) <= 5:
+            tries.append(("initials", whole, 0.95))
+        if len(initials) > 1:
+            tries.append(("whole", initials, 0.95))
+        tries += [("whole", i, 0.95) for i in others]
+        if len(initials) > 2:
+            tries.append(("initials", initials, 0.5))
+        if "#" in shape and len(shape) > 2:
+            tries.append(("shape", shape, 0.9))
+        for token in tokens:
+            if len(token) == 1:
+                continue
+            tries.append(("token", token, 0.9 if token == whole else 0.75))
+            if token.isdigit() and len(token) >= 3:              # HAYWARDS 5000 / COX 5001
+                tries += [("token", str(int(token) + step), 0.7) for step in (-1, 1)]
+            if len(token) > 1 and token.isalpha():
+                tries.append(("initials", token, 0.7))           # SF SPORT / SERENO FASHION
+        if len(whole) <= 3:
+            tries.append(("token", whole, 0.9))
+        return [t for t in tries if t[1]]
+
+    def why(self, client, application):
+        keys = self._keys(application)
+        kind, key, _ = max((t for t in self._tries(client) if t[:2] in keys), key=lambda t: t[2], default=("", "", 0))
+        return f"{kind} {key}".strip()
 
     def compare(self, names):
         out = np.zeros((len(names), self.total), dtype=np.float32)
         for row, name in zip(out, names):
-            whole, initials, tokens, shape = self._views(name)
-            tries = [("whole", whole, 1.0)]
-            if 2 <= len(whole) <= 5:
-                tries.append(("initials", whole, 0.95))
-            if len(initials) > 1:
-                tries.append(("whole", initials, 0.95))
-            if len(initials) > 2:
-                tries.append(("initials", initials, 0.5))
-            if "#" in shape and len(shape) > 2:
-                tries.append(("shape", shape, 0.9))
-            for token in tokens:
-                if len(token) == 1:
-                    continue
-                tries.append(("token", token, 0.9 if token == whole else 0.75))
-                if token.isdigit() and len(token) >= 3:              # HAYWARDS 5000 / COX 5001
-                    tries += [("token", str(int(token) + step), 0.7) for step in (-1, 1)]
-                if len(token) > 1 and token.isalpha():
-                    tries.append(("initials", token, 0.7))       # SF SPORT / SERENO FASHION
-            if len(whole) <= 3:
-                tries.append(("token", whole, 0.9))
-            for kind, key, weight in tries:
-                found = self.index.get((kind, key)) if key else None
+            for kind, key, weight in self._tries(name):
+                found = self.index.get((kind, key))
                 if found:
                     rare = np.log(self.total / len(found)) / np.log(self.total)
                     row[found] = np.maximum(row[found], weight * (0.5 + 0.5 * rare))
@@ -235,6 +257,9 @@ class Reversed(NameMatcher):
         rare = np.array([self.matcher.words._rarity(k) for k in self.keys], dtype=np.float32)
         return inside * np.minimum(1, lengths / 4) * (0.5 + 0.5 * rare)
 
+    def why(self, client, application):
+        return self.matcher.why(application, client)
+
 
 class SameStart(NameMatcher):
     """The two names begin alike, and few names begin that way (IVYCAP VENTURES / IVY GROWTH)."""
@@ -257,6 +282,9 @@ class SameStart(NameMatcher):
                 rare = np.log(self.total / len(found)) / np.log(self.total)
                 row[found] = np.maximum(row[found], rare * min(1, 0.4 + 0.1 * n) * (0.5 + 0.5 * min(1, n / max(first, 3))))
         return out
+
+    def why(self, client, application):
+        return commonprefix([compact(client), compact(application)])
 
 
 # -- Indian scripts, said aloud -----------------------------------------------------------------------
@@ -309,7 +337,7 @@ class IndianWords(NameMatcher):
 
     def __init__(self, name):
         super().__init__(name)
-        self.indian, self.english, self.count = {}, {}, 0
+        self.indian, self.english, self.meanings, self.count = {}, {}, [], 0
         for line in (Path(__file__).parent / "indian_words.txt").read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.startswith("#"):
                 indian, english = (part.split() for part in line.split("="))
@@ -317,6 +345,7 @@ class IndianWords(NameMatcher):
                     self.indian.setdefault(indian_sound(word), set()).add(self.count)
                 for word in english:
                     self.english.setdefault(word, set()).add(self.count)
+                self.meanings.append(" ".join(english))
                 self.count += 1
 
     def _look(self, word):
@@ -373,6 +402,10 @@ class IndianWords(NameMatcher):
                 row[i] = 2 * shared / (len(found) + unknown + theirs)
         return out
 
+    def why(self, client, application):
+        mine, theirs = (set().union(*(ideas for ideas, _ in self._ideas(n)[0])) for n in (client, application))
+        return ", ".join(self.meanings[i] for i in sorted(mine & theirs))
+
 
 # -- the list --------------------------------------------------------------------------------------
 
@@ -401,6 +434,16 @@ class InsideBySound(NameMatcher):
         whole = cdist(said, self.right, scorer=fuzz.ratio, workers=-1, dtype=np.float32)
         by_word = (inside * lengths * (0.4 + 0.6 * rare) + 0.1 * whole) / 100
         return np.maximum.reduceat(by_word, starts, axis=0)
+
+    def why(self, client, application):
+        from rapidfuzz import fuzz
+        said = indian_sound(application)
+        return max(normalise(client).split() or [""], key=lambda w: (len(w) >= 4) * fuzz.partial_ratio(indian_sound(w), said) * self.words._rarity(w))
+
+
+def is_stem(name):
+    """MC- or -PE: a hyphen at one end of a few letters."""
+    return bool(re.fullmatch(r"[^\W\d_]{2,8}-|-[^\W\d_]{2,8}", name or ""))
 
 
 class MovedPart(NameMatcher):
@@ -432,6 +475,29 @@ class MovedPart(NameMatcher):
                     for i, other in theirs.get(part, ()):
                         row[i] = max(row[i], len(part) / max(length, other))
         return out
+
+    def why(self, client, application):
+        (first, last), (their_first, their_last) = self._ends(client), self._ends(application)
+        return max((first.keys() & their_last.keys()) | (last.keys() & their_first.keys()), key=len, default="")
+
+
+class FamilyStem(NameMatcher):
+    """The start or end a client gives all its names, listed by the client as MC- or -PE (MC- / MCSLEEP)."""
+    REST = 3                   # letters the rest of the word needs
+
+    def fit(self, names):
+        self.words = [normalise(n).split() for n in names]
+
+    def _made_with(self, stem, words):
+        part = compact(stem)
+        fits = str.endswith if stem.startswith("-") else str.startswith
+        return next((w for w in words if fits(w, part) and len(w) >= len(part) + self.REST), "")
+
+    def compare(self, names):
+        return np.array([[bool(is_stem(n) and self._made_with(n, words)) for words in self.words] for n in names], dtype=np.float32)
+
+    def why(self, client, application):
+        return self._made_with(client, normalise(application).split())
 
 
 class TwoWordIdea(NameMatcher):
@@ -468,6 +534,10 @@ class TwoWordIdea(NameMatcher):
                     for i, other in theirs.get(idea, ()):
                         row[i] = max(row[i], (weight + other) / 2)
         return out
+
+    def why(self, client, application):
+        (pairs, ideas, _), (their_pairs, their_ideas, _) = self._look(client), self._look(application)
+        return ", ".join(sorted((pairs & their_ideas.keys()) | (ideas.keys() & their_pairs)))
 
 
 class SameIdea(Vectors):
@@ -506,6 +576,9 @@ class SplitWords(Words):
     def compare(self, names):
         return super().compare([self.parted(n) for n in names])
 
+    def why(self, client, application):
+        return super().why(self.parted(client), self.parted(application))
+
 
 class Share(Compared):
     """A rapidfuzz scorer as a share from 0 to 1, for use inside Words."""
@@ -543,7 +616,44 @@ def name_alarms():
         ("mainword", RareRun("main word: rare run")),
         ("mainword", MovedPart("main word: moved part")),
         ("mainword", SameStart("main word: same start")),
+        ("mainword", FamilyStem("family stem")),
         ("shortcode", ShortCode("short code")),
         ("script", SaidAcrossScripts("Indian scripts: said aloud")),
         ("meaning", IndianWords("meaning: Indian words")),
     ]
+
+
+# A conflict each alarm has to catch in every run. An alarm that misses its own is broken, whatever else it finds.
+PLANTS = {
+    "spelling: letters": ("GLUCOVITA", "GLUVITA"),
+    "spelling: runs": ("GLUCOVITA", "GLUCOVITTA"),
+    "spelling: consonants": ("ZANDOPRIM", "ZENDAPROM"),
+    "sound: English": ("KWIKFLOW", "QUICKFLOE"),
+    "sound: Indian respelling": ("PHOOLWATI", "FULVATI"),
+    "sound: shared word": ("KWIKFLOW TOOLS", "QUICKFLOE PAINTS"),
+    "sound: shared word, Indian respelling": ("PHOOLWATI TOOLS", "FULVATI PAINTS"),
+    "sound: shared word, S for Z": ("ZIVANTA TOOLS", "SIVANTA PAINTS"),
+    "lookalike: capitals": ("NOVAREX", "И0VAREX"),
+    "lookalike: small letters": ("modernix", "rnodemix"),
+    "lookalike: folded letters": ("NOVAREX", "N0VAREX"),
+    "lookalike: drawn name": ("NOVAREX", "N0VAREX"),
+    "main word: shared": ("ZIVANTA TOOLS", "ZIVANTA PAINTS"),
+    "main word: shared, parted": ("ZIVANTA TOOLS", "ZIVANTA PAINTS"),
+    "main word: covered": ("ZIVANTA", "ZIVANTA PAINTS"),
+    "main word: inside": ("ZIVANTA", "ROYALZIVANTA"),
+    "main word: inside, respelt": ("CONTA LINX", "LYNXBET"),
+    "main word: other way round": ("ROYALZIVANTA", "ZIVANTA"),
+    "main word: rare run": ("ZIVANTA", "THE ZIVANLEAF"),
+    "main word: moved part": ("WINTECH", "TECHWIN"),
+    "main word: same start": ("ZIVANTA", "ZIVANLEAF"),
+    "family stem": ("MC-", "MCSLEEP"),
+    "short code": ("555", "PAANCH SAU PACHPAN"),
+    "Indian scripts": ("टाटा", "TATA"),
+    "Indian scripts: said aloud": ("GLOBE", "ગ્લોબ"),
+    "meaning: Indian words": ("NEELKAMAL", "BLUE LOTUS"),
+    "meaning: two-word ideas": ("FULL MOON", "POORNIMA"),
+    "meaning": ("GOLDEN EAGLE", "THE GOLD EAGLE"),
+    "meaning: shared word": ("WOLF", "LOBO"),
+    "safety net: tuned embeddings": ("GLUCOVITA", "GLUCOVITTA"),
+    "safety net: trained on conflicts": ("GLUCOVITA", "GLUCOVITTA"),
+}

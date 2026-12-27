@@ -8,6 +8,7 @@ pieces without re-reading the applications.
 Grouped by the kind of resemblance they look for: spelling, sound, meaning,
 lettering, and shared words. learned_matcher.py holds the one trained on conflicts.
 """
+import copy
 import json
 import re
 import unicodedata
@@ -39,6 +40,10 @@ class NameMatcher:
         result[[not compact(m.text) for m in clients], :] = np.nan
         result[:, self._blank] = np.nan
         return result
+
+    def why(self, client, application):
+        """What the two names share, in a few words, for alarms that can tell. Used after fit, on trips only."""
+        return ""
 
 
 class Compared(NameMatcher):
@@ -346,6 +351,19 @@ class Words(NameMatcher):
         by_name = np.maximum.reduceat(alike[:, self.columns], self.starts, axis=1) * rarity
         return np.add.reduceat(by_name, starts, axis=0) / np.add.reduceat(rarity, starts, axis=0)
 
+    def why(self, client, application):
+        """The two words that were found most alike, each counting by how rare it is."""
+        words, theirs = (list(dict.fromkeys(normalise(n).split() or ["?"])) for n in (client, application))
+        only = Words("", self.alike, self.how)
+        only.vocabulary = theirs
+        if isinstance(self.alike, NameMatcher):
+            only.alike = copy.copy(self.alike)              # the fitted one still holds every word
+            only.alike.fit(theirs)
+        rare = np.sqrt(np.outer([self._rarity(w) for w in words], [self._rarity(w) for w in theirs]))
+        alike = np.clip((only._alike(words) - 0.4) / 0.6, 0, 1) * rare
+        a, b = np.unravel_index(np.argmax(alike), alike.shape)
+        return f"{words[a]} / {theirs[b]}"
+
 
 class Inside(NameMatcher):
     """The client's rarest word found, perhaps misspelt, anywhere inside the application (TAJ / ROYALTAJ)."""
@@ -364,6 +382,9 @@ class Inside(NameMatcher):
         inside *= np.minimum(1, lengths / 3)                   # one or two letters are inside almost anything
         # Many names contain a short word, so the closest whole name comes first among them.
         return inside + 0.05 * cdist(key, self.right, scorer=fuzz.ratio, workers=-1, dtype=np.float32)
+
+    def why(self, client, application):
+        return max(normalise(client).split() or [""], key=self.words._rarity)
 
 
 class Initials(NameMatcher):
@@ -399,6 +420,9 @@ class SavedVectors:
     def __init__(self, folder, model):
         self.rows = _embedded_names(Path(folder))
         self.vectors = np.load(Path(folder) / f"{model}.npy", mmap_mode="r")
+        if len(self.rows) != len(self.vectors):
+            raise ValueError(f"{folder} holds {len(self.rows)} names but {len(self.vectors)} vectors: a run stopped while saving. "
+                             "Restore the folder, or embed its names again.")
 
     def __call__(self, names):
         rows = np.array([self.rows.get(embedding_key(n), -1) for n in names])

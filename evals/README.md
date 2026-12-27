@@ -64,6 +64,20 @@ main word, initials and numbers, Indian scripts and meaning. `run_alarms.py` run
 trained matchers as a safety net, on the failure corpus and on a real journal week. Each alarm has
 its own cut-off, set by a budget of false trips on past journal names, and one trip is enough to
 send a pair on. Its header explains the cut-offs and the files it needs.
-A run also writes which marks it could not judge, and ends with an error if a picture was never read.
-The cut-offs that ship, and the past journal names they were set on, are in `alarm_data/`.
+Each trip names the two names that set it off, where each was read, and what they share.
+
+A run fails, and gives no results, when a picture has no reading or when an alarm misses the conflict
+planted for it (`PLANTS` in `alarms.py`). A pair an alarm cannot judge is written as `na` with the reason.
+A client record can list more names under `also`: sub-brands, what its picture shows, and family stems (`MC-`, `-PE`).
+
+`alarm_data/` holds the past journal names and the cut-offs for every budget in use: 0.05 to 8 for the
+narrow alarms, and 20 besides. To set it up from nothing:
+
+    python -m evals.embed_names VECTORS google/embeddinggemma-2 SUITE ... --prompt "task: sentence similarity | query: "
+    python -m evals.train_name_models --suites cmad ttab --journal NAMES.json --vectors VECTORS --exclude CORPUS_MARKS ... --out MODELS
+    python -m evals.run_alarms --models MODELS --calibrate --budgets 2,0.2 20,8
+    python -m evals.run_alarms --models MODELS --corpus DIR --week SUITE --readings FILE ... --out OUT --budgets 2,0.2
+
+`--alarms spelling,sound` runs only some alarms, and needs no embedding model unless one of the broad alarms is among them.
+
 `indian_words.txt` is a hand-made list that no speaker of the languages has checked.
