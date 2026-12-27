@@ -14,7 +14,7 @@ reason it gives, and worked back to the alarm that should have tripped. The full
 | The same pattern of ideas ("a color followed by a term for a bovine") | 0165 | meaning alarms look for the same idea | `meaning: same pattern` |
 | A short code joined to a word | 1400* | codes were only looked for standing alone | `short code: joined` |
 | One letter or sound apart, on the same goods | 0145* 0595* 0999* 1836 2114* | one cut-off whatever the goods | looser cut-off for the same class only (`same_goods.py`) |
-| The logos share a drawing | 0449* 0631* 1871* | no picture, or a drawing inside a shape | the picture; look inside shapes; the office's picture codes |
+| The logos share a drawing | 0449* 0631* 1871* | no picture, or a drawing inside a shape | the picture; name every figure in the logo; the office's picture codes |
 | The label shows what the client's name names (Hanuman) | 0612 | no such alarm | `logo: name, pictured`; the picture is still missing |
 | Other companies' logos appear in the application's picture | 0349* 2331* | too small or cut off in the archive | still open |
 
@@ -48,11 +48,12 @@ shared-word alarms at 8 on the same goods; the pictured name at strictness 0.5. 
 | + client name pictured in the logo | 716 (96.6%) | 729 (98.4%) | 30.9 |
 | + looser translation cut-off, same goods only | 719 (97.0%) | 733 (98.9%) | 34.6 |
 | + looser shared-word cut-offs, same goods only | 723 (97.6%) | 737 (99.5%) | 36.3 |
+| + the logo thread's round 1 fixes | 724 (97.7%) | 738 (99.6%) | 37.2 |
 
 All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 108 of 253.
 
-Four are left. 0349, 0612 and 2331 need a picture we could not get, and stay misses. 0631 (PUMA) works with the inside-a-shape look,
-which is not in the joint run. 1871 is caught only just (1.005), and through VENUS and BEAUTY, not the lips both logos show.
+Three are left: 0349, 0612 and 2331 need a picture we could not get, and stay misses. 0631 (PUMA) is caught by the visual alarms, which
+now name every figure in a logo. 1871 is caught only just (1.005), and through VENUS and BEAUTY, not the lips both logos show.
 
 Outside check, 219 name pairs written by the review thread: the dictionary alone catches 28 of 52 translations at its normal cut-off
 and 42 at the same-goods one (23 and 35 before Indian scripts, nasal vowels and C for CH were handled, which was after seeing the misses).
@@ -68,8 +69,4 @@ Limits:
   margin. COLGATE / ANCHOR (1794) tripped by little more than that, so treat it as the weakest catch.
 - 0449 and 1871 use pictures the public archive cut to their left third. Indian journals print no picture codes, so the code
   check needs codes given to pictures by a model before it can run there.
-- `inside a shape` was tested on one logo: the cut-out cat is closer to the Puma drawing than any of the 3,311 logos in the week.
-  Its weekly load is not measured; that needs a GPU run. It is fragile: the logo thread found that the same logo scaled from 220 to 256
-  pixels loses the cat.
-- Corrected pictures were run through one of the four picture models (PE-Core L).
 - Wiktionary text is CC BY-SA 4.0: credit it wherever foreign-words.tsv ships.

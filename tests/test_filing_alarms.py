@@ -3,13 +3,11 @@ import csv
 import json
 import sys
 
-import numpy as np
 import pytest
-from PIL import Image, ImageDraw
 
 from evals import same_goods
 from evals.filing_alarms import Dictionary, JoinedCode, Pinyin, SamePattern, Translated
-from evals.filing_picture_alarms import inside, same_code
+from evals.filing_picture_alarms import same_code
 
 pytest.importorskip("nltk")
 try:
@@ -68,17 +66,6 @@ def test_chinese_read_aloud():
     pytest.importorskip("pypinyin")
     assert score(Pinyin("sound: Chinese"), "欧司朗", "aosilang")[0] > 0.8
     assert score(Pinyin("sound: Chinese"), "OSRAM", "aosilang")[0] == 0
-
-
-def test_inside_a_shape():
-    logo = Image.new("RGB", (200, 200), "white")
-    draw = ImageDraw.Draw(logo)
-    draw.ellipse((60, 60, 140, 140), fill="yellow")
-    draw.rectangle((80, 90, 120, 110), fill="black")
-    parts = inside(logo)
-    assert len(parts) == 1 and 70 <= parts[0].width <= 95
-    assert np.asarray(parts[0])[0, 0].tolist() == [255, 255, 0]            # the corner takes the colour of the shape
-    assert inside(Image.new("RGB", (200, 200), "white")) == []
 
 
 def test_same_code():
