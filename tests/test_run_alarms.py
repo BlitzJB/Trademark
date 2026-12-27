@@ -116,18 +116,18 @@ def test_a_dead_alarm_fails_the_run(folder, monkeypatch, capsys):
     monkeypatch.setattr(ShortCode, "compare", lambda self, names: np.zeros((len(names), self.total)))
     with pytest.raises(SystemExit):
         run(folder, monkeypatch, alarms="short code")
-    assert "missed the conflict planted for it" in capsys.readouterr().err
+    assert "the conflict planted for it" in capsys.readouterr().err
 
 
 def test_every_alarm_has_a_planted_conflict():
     ours = {m.name for _, m in name_alarms()} | {"lookalike: drawn name", "Indian scripts", "meaning: two-word ideas", *run_alarms.EMBEDDED}
-    assert ours == set(PLANTS)
+    assert ours | {run_alarms.WEAK_SIGNS} == set(PLANTS)
 
 
 def test_the_shipped_cut_offs_cover_every_alarm_and_budget_in_use():
     shared = json.loads((DATA / "cutoffs.json").read_text())
-    for nets, narrow in ((2, 0.2), (20, 8), (4, 1)):
-        for alarm in PLANTS:
+    for nets, narrow in ((2, 0.2), (8, 8), (20, 8), (4, 1)):
+        for alarm in set(PLANTS) - {run_alarms.WEAK_SIGNS}:
             assert f"{run_alarms.budget_for(alarm, (nets, narrow)):g}" in shared[alarm]
 
 
@@ -135,6 +135,18 @@ def test_a_client_with_few_close_names_gets_a_lower_cut_off_of_its_own():
     tails = np.tile(np.linspace(0.6, 0.3, run_alarms.KEPT, dtype=np.float32), (2, 1))
     cut = run_alarms.cut_offs("spelling: letters", ["ZORVEXA", "टाटा"], tails, 0.2, 33476, {"spelling: letters": {"0.2": 0.9}})
     assert cut[0] == tails[0, 2] and cut[1] == pytest.approx(0.9)                 # 0.2 a week is the second or third of 33,476
+
+
+def test_weak_signs_add_up_over_kinds_of_alarm_not_over_alarms():
+    signs = run_alarms.WeakSigns({a: [1, 2, 3] for a in ("spelling: a", "spelling: b", "sound: a", "family stem")})
+    for alarm, score in (("spelling: a", 2.5), ("spelling: b", 1.5), ("sound: a", 9), ("family stem", 9)):
+        signs.add(alarm, np.array([0, score]))
+    assert list(signs.total(0)) == [0, 5] and signs.why(0, 1) == "sound 3, spelling 2"
+
+
+def test_a_second_line_in_a_clients_own_logo_is_not_its_name():
+    logo, readings = {"id": "x", "text": None, "image": "x.png"}, {"x": {"names": ["TAJ", "HOTELS RESORTS"], "roles": {"TAJ": "main", "HOTELS RESORTS": "second"}}}
+    assert list(run_alarms.named(logo, readings, client=True)) == ["TAJ"] and len(run_alarms.named(logo, readings)) == 2
 
 
 def test_a_run_stopped_while_saving_vectors_is_noticed(tmp_path):

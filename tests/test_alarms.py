@@ -40,6 +40,13 @@ ALARMS = {m.name: m for _, m in name_alarms()}
     ("Indian scripts: said aloud", "GLOBE", "குளோப்"),
     ("meaning: Indian words", "NEELKAMAL", "BLUE LOTUS"),
     ("meaning: Indian words", "SURYA", "BHASKAR"),
+    ("meaning: Indian words", "SONA", "BANGARAM BRAND"),
+    ("short code", "DELHI PUBLIC SCHOOL", "DPS INTERNATIONAL"),
+    ("sound: Indian accent", "VIVO", "BHIBHO"),
+    ("sound: Indian accent", "VIVO", "ভিভো"),
+    ("sound: shared word, Indian accent", "HORLICKS FOODS", "FURLEKS"),
+    ("sound: digit read aloud", "EKTA", "1TA"),
+    ("main word: moved syllables", "VOLINI", "LIVONI"),
 ])
 def test_each_alarm_finds_its_own_kind(alarm, client, conflict):
     applications = [Mark(str(i), n) for i, n in enumerate([*CROWD * 5, conflict, "RED ROSE", "DOOR", "RED", "DOOR", "DOOR", "DOOR", "DOOR"])]
@@ -86,6 +93,8 @@ def test_smaller_lines_are_kept_apart_and_tags_dropped(tmp_path):
     entry = load_readings([tmp_path / "r.jsonl"])["1"]
     assert entry["names"] == ["KGK"] and "DIAMATRIX" in entry["lines"] and "<table>" not in entry["lines"]
     assert telling("DIAMATRIX", {"health", "care"}) and not telling("Health Care", {"health", "care"})
+    assert telling("GREEN MIRACLE", {"green", "miracle"}) and not telling("PREMIUM QUALITY TEA", {"premium", "quality", "tea"})
+    assert not telling("www.stanes.com", set())
 
 
 def test_a_picture_nobody_read_counts_as_failed(tmp_path):
@@ -95,6 +104,13 @@ def test_a_picture_nobody_read_counts_as_failed(tmp_path):
     assert write_coverage(tmp_path / "c.csv", [ALARMS["short code"]], {"week": marks}, readings) == {"a", "d"}
     states = [r["state"] for r in csv.DictReader(open(tmp_path / "c.csv"))]
     assert states == ["failed", "cannot judge", "judged", "failed"]
+
+
+def test_a_lone_indian_sign_stops_no_alarm():
+    pytest.importorskip("indic_matching")
+    signs = [Mark(str(c), chr(c)) for c in range(0x0900, 0x0D80)] + [Mark("t", "\u0bc7 TATA")]
+    for alarm in [*ALARMS.values(), TwoWordIdea("x"), Indic("y")]:
+        alarm.scores([Mark("c", "TATA"), Mark("d", "\u0bcd")], signs)
 
 
 def test_broken_indian_text_does_not_stop_the_indian_script_alarm():
