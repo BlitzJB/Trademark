@@ -57,7 +57,8 @@ def test_numbers_and_joined_words_are_parted():
     assert indian_sound("PHOTO") == indian_sound("FOTTO") and latin("СОСА") == "COCA"
 
 
-def test_a_single_letter_is_left_to_the_exact_rules():
+def test_very_short_names_are_left_to_the_exact_rules():
+    assert not can_judge("main word: inside", "AB") and can_judge("main word: inside", "TAJ")
     assert not can_judge("main word: inside", "M") and can_judge("short code", "M")
     assert not can_judge("lookalike: drawn name", "టాటా") and can_judge("Indian scripts", "టాటా")
 

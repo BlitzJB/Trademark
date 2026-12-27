@@ -52,12 +52,12 @@ def names_of(mark, readings):
     return [n for n in dict.fromkeys(typed + read_out) if compact(n)]
 
 
-def load_readings(paths, sure):
-    """{mark id: names}, from lines with id, names and confidence, leaving out names below that confidence."""
+def load_readings(paths, roles=("main", "indic")):
+    """{mark id: names}, from lines with id, names and role. "other" is taglines and pack text."""
     found = {}
     for path in paths:
         for row in read(path):
-            names = [n for n, c in zip(row["names"] or [], row["confidence"] or []) if c >= sure]
+            names = [n for n, role in zip(row["names"] or [], row["role"] or []) if role in roles]
             found.setdefault(str(row["id"]), []).extend(names)
     return found
 
@@ -104,7 +104,9 @@ def in_latin(name):
 
 
 def can_judge(alarm, name):
-    """A single letter is a matter for the exact rules alone, and only Latin letters can be drawn here."""
+    """Single letters are left to the exact rules, pairs of letters are inside too many names, and only Latin can be drawn."""
+    if alarm.startswith(("main word", "sound")):
+        return len(compact(name)) > 2
     if alarm.startswith("lookalike"):
         return in_latin(name) and len(compact(name)) > 1
     return alarm == "short code" or len(compact(name)) > 1
@@ -125,14 +127,14 @@ def main():
         parser.add_argument(name, type=Path, required=True)
     parser.add_argument("--part", choices=("open", "heldout"), default="open")
     parser.add_argument("--readings", nargs="*", default=[])
-    parser.add_argument("--sure", type=float, default=1, help="use names the reader gave at least this confidence")
+    parser.add_argument("--roles", nargs="+", default=["main", "indic"], help="kinds of logo reading to use")
     parser.add_argument("--budgets", nargs="+", default=["2,0.2"])
     parser.add_argument("--embedder", default="google/embeddinggemma-2")
     parser.add_argument("--calibrate", action="store_true")
     parser.add_argument("--alarms", default="", help="only alarms with this in their name")
     args = parser.parse_args()
 
-    readings = load_readings(args.readings, args.sure)
+    readings = load_readings(args.readings, args.roles)
     marks = {m["id"]: names_of(m, readings) for m in read(args.corpus / args.part / "marks.jsonl")}
     pairs = [p for p in read(args.corpus / args.part / "pairs.jsonl") if marks[p["client_id"]] and marks[p["application_id"]]]
     journal = json.loads((args.models / "journal-names.json").read_text(encoding="utf-8"))
