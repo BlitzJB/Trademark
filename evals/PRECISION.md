@@ -51,6 +51,10 @@ them across classes, and the review thread's 222 real and 293 invented pairs. Na
   real disputes (McDONALD'S / MACCOFFEE, COCA-COLA / KOKE) and 37 of 286 invented ones. Most of those were fought over related goods.
 - Had every likeness been in a second line, 5 of 2,864 would be dropped, none of them a real dispute from the review thread's list.
 
+**Fresh Indian disputes**, collected by another thread and scored once: 224 disputes, 219 caught before the filter and 219 after. All 17 over
+goods in neither the same nor a related class survive. Most of those have the same or nearly the same name, so this is a weak test of the goods
+rule. Name and filing alarms only, so it hardly tests the small-print and pack-text rules.
+
 ## Tried and not taken
 
 - Dropping "weak signs together". It was alone in 5.3 flags a client a week (3.4 after this filter), and none of 100 we read was real, but it alone catches 7 of
