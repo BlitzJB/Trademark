@@ -40,6 +40,8 @@ Needs `nltk`, `pypinyin` and the WordNet data (`python -m nltk.downloader wordne
 Settings used: dictionary at 0.2 false trips a week everywhere and 12 on the same goods; the other new name alarms at 0.5; the
 other same-goods alarms at 8, and `weak signs together` at 100; the pictured name at strictness 0.5. Use a DIR of its own for the filing alarms.
 
+`meaning: dictionary` has a quieter replacement, not switched on: see [TRANSLATIONS.md](TRANSLATIONS.md).
+
 ## Results on the open cases
 
 | Step | Caught, first records | Caught, corrected records | Trips per famous brand a week |

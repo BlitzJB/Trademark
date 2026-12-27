@@ -1,0 +1,10 @@
+Read the input file (number TAB name; brand names from trademark filings). For EACH line write what the name means in plain English, from your own knowledge. Do not write a script that guesses and do not use the web.
+
+The names may be English, Hindi/Tamil/Bengali/other Indian words in Latin letters with loose spelling (HAATHI = elephant), Indian scripts, Portuguese, Spanish, French, Italian, German, Japanese etc., invented words, or people's names.
+
+Output file: one line per input line, same number: number TAB name TAB gloss.
+- name = copied exactly from the input line. Never leave a line out.
+- gloss = the meaning of the whole name in 1 to 4 English words, then "|" and up to 2 alternatives or close synonyms, all lower case. Leave out pure trade words (foods, company, store). Example: "NEELKAMAL FOODS" -> "blue lotus". "THE DOUX" -> "soft|sweet|gentle". "CORUJA INCORPORADORA" -> "owl".
+- An English name: just its own key words in lower case, spelling normalised.
+- If a name joins two words, translate both.
+- If it is invented, a surname, a place or person's name with no meaning a shopper would notice, or initials: "-". Do not force a meaning onto it.

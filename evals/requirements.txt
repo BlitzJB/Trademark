@@ -20,4 +20,8 @@ sentence-transformers
 opencv-python-headless
 # filing_alarms.py needs both, and the WordNet data: python -m nltk.downloader wordnet
 nltk
+# translations.py: how common a word is
+wordfreq
+# build_indian_words.py, only to rebuild the list (GPL, not needed to run the alarms)
+eflomal
 pypinyin

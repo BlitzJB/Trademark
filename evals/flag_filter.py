@@ -39,9 +39,9 @@ from .well_known import listed, marks as registry
 
 SAME_GOODS = "same goods, "                 # the same alarm at a looser cut-off, so not a second kind
 WEAK = "weak signs together"
-# Two alarms that read one model or one respelling see the same thing.
+# Two alarms that read one model, one respelling or one translation see the same thing.
 SAME_KIND = {"safety net: tuned embeddings": "meaning", "sound: shared word, Indian accent": "sound: Indian accent",
-             "logo: same thing, same goods": "logo: picture idea in words"}
+             "logo: same thing, same goods": "logo: picture idea in words", "meaning: gloss": "meaning: dictionary"}
 ENOUGH_ALONE = {"logo: same picture", "logo: shared piece of a picture", "logoread-same"}
 LETTER_SHAPES = {"lookalike: small letters", "lookalike: capitals", "lookalike: drawn name"}
 INSIDE_A_WORD = {"main word: other way round": "client_name", "main word: rare run": "shared"}   # the alarm, and where it names the piece
