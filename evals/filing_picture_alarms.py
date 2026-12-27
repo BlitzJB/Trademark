@@ -1,7 +1,8 @@
 """Picture alarms added after reading the filings behind the conflicts no alarm caught (evals/FILINGS.md).
 
   logo: name, pictured        the application's drawing shows what the client's name names. A court stopped CHETTINAD oil
-                              because its label showed Hanuman, the client's name and device.
+                              because its label showed Hanuman, the client's name and device. Two image models compare the
+                              name with the drawing, and a text model with what a vision model called each figure in it.
   logo: same figurative code  both marks carry the same rare Vienna code, the code offices give to what a logo shows.
 
     python -m evals.filing_picture_alarms --strictness 0.5 --out DIR      the first alarm; needs WORK from evals.visual_alarms
@@ -31,17 +32,23 @@ def pictured_check(vectors):
 def main():
     from .visual_alarms.alarms import unjudged, write
     from .visual_alarms.common import WORK
-    from .visual_alarms.scores import Data, Vectors, cutoff, everything
+    from .visual_alarms.scores import Data, Vectors, cutoff, everything, figure_name_check
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--part", choices=["open", "heldout"], default="open")
     parser.add_argument("--strictness", type=float, default=0.5)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    data, pairs, week = Data(args.part), {}, {}
+    data, pairs, week, checks = Data(args.part), {}, {}, []
+    known = set(np.load(WORK / "vec/figure_words.npz")["name"])
+    typed = {m.text for m in [*data.watch, *(data.marks[p["client_id"]] for p in data.pairs)] if m.kind == "T"}
+    if unknown := sorted(t for t in typed if t.casefold() not in known):
+        raise SystemExit(f"{len(unknown)} client names have no vector in figure_words.npz, so they would be skipped: {unknown[:5]}")
     for model in ("pel", "so384"):
         vectors = Vectors(model, data)
         vectors.texts["pic"] = np.load(WORK / f"vec/{model}_text.npz")["pic"].astype(np.float32)
-        scores = everything(data, pictured_check(vectors), ["TI"])
+        checks.append(pictured_check(vectors))
+    for check in (*checks, figure_name_check()):
+        scores = everything(data, check, ["TI"])
         at = cutoff(scores["cal"]["TI"], args.strictness)
         for pair, (_, score) in scores["pair"].items():
             pairs[pair] = max(pairs.get(pair, -99), score - at)
