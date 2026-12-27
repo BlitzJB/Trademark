@@ -30,6 +30,7 @@ never treat it as one without a name.
         readers/q8vl.jsonl readers/q35_9b.jsonl -- open=CORPUS/open week=WEEK
 
     python -m logo_reading.combine NAMES/names-open.jsonl open readers/q8vl.jsonl readers/q35_9b.jsonl readers/indic.jsonl
+    python -m logo_reading.score_names checked_logos.csv NAMES/names-checked.jsonl     # what is passed on
     python -m logo_reading.score_readers checked_logos.csv CORPUS readers/q8vl.jsonl   # accuracy
     python -m logo_reading.alarm CORPUS NAMES WEEK/marks.jsonl results/logo-reading    # alarms
 
@@ -38,25 +39,50 @@ so everything after the GPU step repeats without a GPU. The A40 run of six model
 about 5,000 logos cost about $0.47. `job.py` is a tidied copy of the script used in that
 run, with the same prompt and settings; the tidied copy has not itself been run on a GPU.
 
+## What each name is passed on as
+
+`combine.py` gives every line a role. `main`, `indic` and `second` are candidate names
+for all the name alarms. `other` (taglines, pack text) is for strict alarms only.
+
+- `second` is the first line beside a main name of four letters or fewer, as in KGK over
+  DIAMATRIX. 153 of 3,311 week logos have one. Some are taglines.
+- A brand under a longer main name (GREEN COAL beside MACAWBER) stays `other`, so it
+  needs an alarm that accepts `other`.
+- Outside Devanagari the vision models often invent a name, so IndicOCR's text and its
+  spelling in English letters come first and theirs get a low confidence.
+
 ## Results
 
-Share of names read exactly. "Exact" means a reading contains the whole name,
-ignoring case, spaces and punctuation.
+**Names passed on to the alarms.** This is the figure that matters for matching: each
+name counts on its own, and `other` lines do not count (`score_names.py`).
+
+| Checked logos | Contains the name | Equals the name | First name equals it |
+|---|---:|---:|---:|
+| Random journal logos (188) | 95% | 93% | 86% |
+| Kept-back logos (95) | 96% | 89% | 83% |
+| Indian script (46) | 87% | 78% | 37% |
+
+The Indian-script rules were changed after seeing these 46 logos (80% before), so that
+row is optimistic.
+
+**Any line read.** Looser: it counts `other` lines, and lines run together. Use it to
+compare readers, not to predict matching (`score_readers.py`).
 
 | Reader | Random journal logos (188) | Kept-back logos (95) | Indian script (46) | Brazil refusals (196) | Logo disputes (193) | US decisions (71) |
 |---|---:|---:|---:|---:|---:|---:|
-| Qwen3-VL-8B | 95% | 98% | 46% | 82% | 81% | 77% |
-| Qwen3.5-9B | 98% | 99% | 57% | 87% | 82% | 83% |
-| Qwen3.5-4B | 96% | 94% | 33% | 88% | 83% | 77% |
-| Gemma 4 E4B | 95% | 96% | 41% | 84% | 77% | 77% |
-| **Main reader** (first two and IndicOCR) | **99%** | **99%** | **91%** | **90%** | **84%** | **83%** |
+| Qwen3-VL-8B | 94% | 97% | 46% | 82% | 81% | 77% |
+| Qwen3.5-9B | 97% | 98% | 57% | 87% | 82% | 83% |
+| Qwen3.5-4B | 96% | 93% | 33% | 88% | 83% | 77% |
+| Gemma 4 E4B | 94% | 95% | 41% | 84% | 77% | 77% |
+| **Main reader** (first two and IndicOCR) | **98%** | **98%** | **91%** | **90%** | **84%** | **83%** |
 
-- The first three columns are logos labelled by Claude, not checked by a person.
-  The last three use filed names, some of which are not drawn in the picture at
+- The first three columns are logos labelled by Claude, not checked by a person. Six
+  labels that also accepted a misreading were corrected after review.
+- The last three use filed names, some of which are not drawn in the picture at
   all (the Facebook f), so those scores are too low.
 - The main reader gives more readings than one model, so it has more chances to be right.
-- `LogoReader` on the first two columns: 93% and 93%. Tesseract 52%, EasyOCR 61%
-  and one pass of PP-OCRv6 83% on the first.
+- `LogoReader` got 93% and 93% on the first two columns, Tesseract 52%, EasyOCR 61% and
+  one pass of PP-OCRv6 83% on the first, all with the labels before that correction.
 
 ### On the failure corpus, open part
 
@@ -64,9 +90,13 @@ ignoring case, spaces and punctuation.
   Of the 36 still missed, one (Grand Vivanta, a tiny picture) is a clear misreading.
   Nearly all the others have a side with no words, or names that do not resemble each
   other, so they need the picture alarms.
-- The strict alarms here (`alarm.py`) add no real conflict to the name alarms. They add
-  5 of 381 constructed ones, and 8 trips in a real week for 100 clients. They are
-  kept as a cheap second check.
+- The strict alarms here (`alarm.py`) add no real conflict to the name alarms. They are
+  kept because they also see `other` lines.
+- The roles above were checked with 25 of the name alarms, old readings against new: no
+  real conflict gained or lost, one constructed one lost (NK-1116, whose code is now
+  `other`), and 20.7 trips a week per client against 20.6. The corpus hardly contains the
+  case they fix. Of 12 brands picked from week logos because they looked lost, 11 now trip
+  when typed as the client, against 6 before; the twelfth is GREEN COAL.
 - On the 104 constructed logo cases the strict alarms catch 81 with read names and 81
   with the true names, so there the reading costs nothing.
 
