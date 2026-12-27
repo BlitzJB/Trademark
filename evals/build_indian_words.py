@@ -1,21 +1,19 @@
 """Build indian-words.tsv: Indian words as people spell them in Latin letters, with their English meanings. An addition to foreign-words.tsv.
 
-    python -m evals.build_indian_words align DIR LANGUAGE        learns word pairs from translated sentences (needs eflomal)
-    python -m evals.build_indian_words join DIR OUT.tsv          adds dictionaries and spellings, and writes the list
+    python -m evals.build_indian_words fetch DIR LANGUAGE        downloads translated sentences, about 700 MB a language
+    python -m evals.build_indian_words align DIR LANGUAGE        learns word pairs from them (needs eflomal, 6 GB of memory, 5 minutes)
+    python -m evals.build_indian_words join DIR OUT.tsv          adds spellings, and writes the list
 
-DIR holds the downloads. Sources, all open to commercial use with credit:
-  Hindi.sentences.tsv ...   English TAB Indian sentence: NLLB mined bitext (allenai/nllb), ODC-BY 1.0. The start of each file is enough:
-                            2.2 million different lines, English under 140 characters
-  hin.zip ...               Aksharantar spellings (ai4bharat/Aksharantar), CC0 and CC BY 4.0
-  alar.yml                  Alar Kannada-English dictionary, V. Krishna, ODbL 1.0
-  enml                      Olam English-Malayalam dictionary, ODbL 1.0
-
-Needs about 6 GB of memory and 10 minutes a language to align. The result is a database made from ODbL sources, so credit them and
-share the list itself under the same terms if it is ever given out.
+Sources, both open to commercial use with credit:
+  NLLB mined bitext (allenai/nllb), ODC-BY 1.0. It binds the user to the terms of each original source, and some of those forbid commercial
+      use (XL-Sum), so only lines whose two sides come from Common Crawl or ParaCrawl are kept.
+  Aksharantar spellings (ai4bharat/Aksharantar), CC0 and CC BY 4.0. Put its hin.zip, tam.zip and so on in DIR.
+Alar and Olam, the free Kannada and Malayalam dictionaries, are left out: under the ODbL, showing others results made from them may be enough
+to have to share the whole list.
 
 Dictionaries list a word once; names use any form of it (GUSSE from GUSSA, VILAKKUGAL from VILAKKU), and sentences hold them all.
 """
-import csv
+import gzip
 import json
 import re
 import subprocess
@@ -23,17 +21,44 @@ import sys
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from urllib.request import urlopen
 
 from .alarms import indian_sound
-from .build_dictionary import meanings
 from .translations import VAGUE
 
 LANGUAGES = {"Hindi": "hin", "Marathi": "mar", "Gujarati": "guj", "Punjabi": "pan", "Bengali": "ben", "Tamil": "tam", "Telugu": "tel",
              "Kannada": "kan", "Malayalam": "mal"}
 SENTENCES, LONGEST = 2_200_000, 28
+BITEXT = "https://storage.googleapis.com/allennlp-data-bucket/nllb/"
+FILES = {"Hindi": "eng_Latn-hin_Deva", "Marathi": "eng_Latn-mar_Deva", "Gujarati": "eng_Latn-guj_Gujr", "Punjabi": "eng_Latn-pan_Guru",
+         "Bengali": "ben_Beng-eng_Latn", "Tamil": "eng_Latn-tam_Taml", "Telugu": "eng_Latn-tel_Telu", "Kannada": "eng_Latn-kan_Knda",
+         "Malayalam": "eng_Latn-mal_Mlym"}
+ALLOWED = ("crawl-data/", "paracrawl")            # sources named in columns 6 and 8. Any other is left out, also one we don't know.
 SEEN, SHARE = 3, 0.15           # a meaning needs this many aligned sentences, and this share of those of its word
 MOST_MEANINGS, MOST_SPELLINGS = 4, 6
 INDIC = re.compile(r"[\u0900-\u0d7f\u200c\u200d]+")
+
+
+def wanted(line, english_first=True):
+    """(English, Indian) of a line of the bitext, or None if a source is not allowed or a side is long."""
+    row = line.rstrip("\n").split("\t")
+    if len(row) < 8 or not (row[5].startswith(ALLOWED) and row[7].startswith(ALLOWED)):
+        return None
+    english, indian = row[:2] if english_first else row[1::-1]
+    return (english, indian) if len(english) < 140 and len(indian) < 140 else None
+
+
+def fetch(folder, language):
+    seen = set()
+    with urlopen(f"{BITEXT}{FILES[language]}.gz") as remote, gzip.open(remote, "rt", encoding="utf-8", errors="ignore") as lines, open(
+            folder / f"{language}.sentences.tsv", "w", encoding="utf-8") as out:
+        for line in lines:
+            pair = wanted(line, FILES[language].startswith("eng"))
+            if pair and hash(pair[0]) not in seen:
+                seen.add(hash(pair[0]))
+                out.write("\t".join(pair) + "\n")
+                if len(seen) == SENTENCES:
+                    break
 
 
 def aligned(folder, language):
@@ -68,28 +93,6 @@ def shares(pairs):
     for (indian, english), n in pairs.most_common():
         if n >= SEEN and n / total[indian] >= SHARE:
             out[indian].append((english, n / total[indian]))
-    return out
-
-
-def alar(path):
-    """{Kannada word: [English meaning]}. Read line by line: the file is 40 MB of YAML."""
-    out, word = defaultdict(list), None
-    with open(path, encoding="utf-8") as lines:
-        for line in lines:
-            if line.startswith("  entry: "):
-                word = line[9:].strip()
-            elif line.startswith("    entry: ") and word:
-                out[word] += meanings({"senses": [{"glosses": [line[11:].strip()]}]})
-    return out
-
-
-def olam(path):
-    """{Malayalam word: [English meaning]}. The file runs from English to Malayalam."""
-    out = defaultdict(list)
-    with open(path, encoding="utf-8") as lines:
-        for row in csv.reader(lines, delimiter="\t", quoting=csv.QUOTE_NONE):
-            if len(row) == 3 and INDIC.fullmatch(row[2].strip()):
-                out[row[2].strip()] += meanings({"senses": [{"glosses": [row[0]]}]})
     return out
 
 
@@ -149,9 +152,6 @@ def join(folder, path):
                     indian, english, share = line.rstrip("\n").split("\t")
                     if len(english) > 2 and english not in VAGUE and float(share) >= SHARE:
                         learned.setdefault(indian, []).append(english)
-            listed_too = {"Kannada": lambda: alar(folder / "alar.yml"), "Malayalam": lambda: olam(folder / "enml")}.get(language, dict)()
-            for word, listed in listed_too.items():
-                learned[word] = learned.get(word, []) + listed
             known, rows = spellings(folder / f"{code}.zip", learned), 0
             for word, listed in sorted(learned.items()):
                 if len(re.findall("[\u0900-\u0d7f]", word)) < 2:
@@ -165,11 +165,13 @@ def join(folder, path):
 
 
 def main():
-    if len(sys.argv) != 4 or sys.argv[1] not in ("align", "join"):
+    if len(sys.argv) != 4 or sys.argv[1] not in ("fetch", "align", "join"):
         raise SystemExit(__doc__)
     folder = Path(sys.argv[2])
     if sys.argv[1] == "join":
         return join(folder, sys.argv[3])
+    if sys.argv[1] == "fetch":
+        return fetch(folder, sys.argv[3])
     with open(folder / f"{sys.argv[3]}.words.tsv", "w", encoding="utf-8") as out:
         for word, found in sorted(aligned(folder, sys.argv[3]).items()):
             out.writelines(f"{word}\t{english}\t{share:.3f}\n" for english, share in found)

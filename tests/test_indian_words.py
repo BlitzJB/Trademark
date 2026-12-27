@@ -5,7 +5,7 @@ import pytest
 
 pytest.importorskip("wordfreq")
 pytest.importorskip("nltk")
-from evals.build_indian_words import INDIC, loan, olam, shares, spelled
+from evals.build_indian_words import loan, shares, spelled, wanted
 
 
 def test_a_meaning_needs_enough_sentences_and_a_fair_share():
@@ -25,8 +25,10 @@ def test_a_borrowed_english_word_is_not_a_translation():
     assert not loan("ganini", "computer")
 
 
-def test_olam_runs_from_english_to_malayalam(tmp_path):
-    rows = "from_content\ttypes\tto_content\nriver\t{n}\tപുഴ\nriver bank\t{n}\tപുഴ യുടെ കര\n"
-    (tmp_path / "enml").write_text(rows, encoding="utf-8")
-    assert dict(olam(tmp_path / "enml")) == {"പുഴ": ["river"]}
-    assert INDIC.fullmatch("പുഴ")
+def test_only_sentences_from_allowed_sources_are_kept():
+    line = lambda one, other: "\t".join(["Good day", "शुभ दिन", "1.2", "1", "1", one, "url", other, "url"]) + "\n"
+    assert wanted(line("crawl-data/CC-MAIN-2019", "paracrawl9_hieu")) == ("Good day", "शुभ दिन")
+    assert wanted(line("crawl-data/CC-MAIN-2019", "paracrawl9_hieu"), english_first=False) == ("शुभ दिन", "Good day")
+    for source in ("xlsum", "indic", "never heard of"):
+        assert wanted(line("crawl-data/CC-MAIN-2019", source)) is None
+        assert wanted(line(source, "crawl-data/CC-MAIN-2019")) is None
