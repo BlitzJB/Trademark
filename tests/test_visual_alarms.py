@@ -4,7 +4,9 @@ import pytest
 pytest.importorskip("cv2")
 from PIL import Image, ImageDraw
 
-from evals.visual_alarms.scores import best, cutoff, normal, spread
+from evals.visual_alarms.common import fingerprint
+from evals.visual_alarms.figures import figure_views, read
+from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, spread
 from evals.visual_alarms.views import pieces, plain, plain_views, square, views
 
 
@@ -70,3 +72,34 @@ def test_normalising_takes_out_marks_that_are_like_everything():
     z = normal(s, spread(s, 50), spread(s.T, 20))
     assert (s[0] > s[1:].max()).all()  # raw, it beats every other mark on everything
     assert abs(z[0].mean() - z[1:].mean()) < 4  # normalised, the lead is gone from its own side
+
+
+def test_a_figure_touching_other_ink_is_cut_out_by_colour():
+    image = Image.new("RGB", (300, 200), "white")
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([20, 80, 280, 120], fill="black")
+    draw.ellipse([110, 40, 190, 160], fill="red")
+    alone = [np.asarray(v) for k, v in figure_views(image).items() if k.startswith("f")]
+    assert any(1.3 < a.shape[0] / a.shape[1] < 1.7 for a in alone)  # the red oval without the bar
+
+
+def test_boxes_from_the_model_survive_a_cut_off_answer():
+    answer = '[{"what": "Leaping Cat", "bbox_2d": [100, 200, 500, 600]}, {"what": "sun", "bbox_2d": [10,'
+    assert read(answer) == [("leaping cat", (100.0, 200.0, 500.0, 600.0))]
+    assert {"g0", "m0"} <= set(figure_views(logo(), '[{"what": "disc", "bbox_2d": [20, 150, 260, 850]}]'))
+    assert read(None) == read("[]") == []
+
+
+def test_saved_scores_are_tied_to_their_input(tmp_path):
+    (tmp_path / "a").write_text("week 1"), (tmp_path / "b").write_text("week 2")
+    first, second = fingerprint(tmp_path / "a"), fingerprint(tmp_path / "b")
+    assert first != second
+
+
+def test_a_mark_without_a_vector_stops_the_run():
+    data = Data.__new__(Data)
+    data.every_mark = lambda: [Mark("1", "logo", None), Mark("2", None, "NAME")]
+    data.require("model", {"logo"}, {"NAME"})
+    for pictures, names in ((set(), {"NAME"}), ({"logo"}, set())):
+        with pytest.raises(SystemExit):
+            data.require("model", pictures, names)

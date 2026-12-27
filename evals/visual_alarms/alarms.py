@@ -11,15 +11,17 @@ import argparse
 import csv
 from pathlib import Path
 
-from .scores import Data, Vectors, cached, cutoff, everything, idea_check, name_check, picture_check, tile_check
+from .common import WORK, load, model_files
+from .scores import BOXED, OWN_LEVEL, SYMBOLS, Data, Vectors, cached, cutoff, everything, figure_words_check, idea_check, look_check, name_check, picture_check, tile_check
 from .train import layer
 
 # alarm: {check: kinds it judges}; I is a picture, T a typed name, client first.
 # model+safety and model+symbol are the two small trained layers in train.py.
 ALARMS = {
     "same picture": {"pel+safety whole": ["II"], "so384+safety whole": ["II"], "so384+symbol plain-whole": ["II"], "qwen8b whole": ["II"], "gemma whole": ["II"]},
-    "shared piece of a picture": {"pel+symbol plain-piece": ["II"], "pel+symbol piece-piece": ["II"], "pel+symbol drawing-in-whole": ["II"], "pel+symbol crop": ["II"]},
-    "picture idea in words": {"idea+gemma pic": ["II"]},
+    "shared piece of a picture": {"pel+symbol plain-piece": ["II"], "pel+symbol piece-piece": ["II"], "pel+symbol drawing-in-whole": ["II"], "pel+symbol crop": ["II"],
+                                  "pel+symbol own-part": ["II"], "pel+symbol own-boxed": ["II"], "dinol own-part": ["II"]},
+    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"]},
     "typed name against logo": {"pel name-raw": ["TI", "IT"], "so384 name-logo": ["TI", "IT"], "qwen8b name-raw": ["TI", "IT"], "gemma name-raw": ["TI", "IT"]},
     "typed names, drawn": {"pel+safety whole": ["TT"], "so384+safety whole": ["TT"]},
     "typed names, not drawn": {"pel name-raw": ["TT"], "pel name-logo": ["TT"], "so384 name-logo": ["TT"],
@@ -29,13 +31,13 @@ ALARMS = {
 
 class Checks:
     def __init__(self, data):
-        self.data, self.vectors = data, {}
+        self.data, self.vectors, self.checked = data, {}, set()
 
-    def vectors_for(self, model, extra="", plain=False):
-        name = (model, extra, plain)
+    def vectors_for(self, model, extra="", kind=""):
+        name = (model, extra, kind)
         if name not in self.vectors:
             project = layer(extra, model, self.vectors_for(model), self.data) if extra else None
-            self.vectors[name] = Vectors(model + ("_plain" if plain else ""), self.data, project)
+            self.vectors[name] = Vectors(model, self.data, project, kind)
         return self.vectors[name]
 
     def function(self, check):
@@ -43,17 +45,41 @@ class Checks:
         model, _, extra = source.partition("+")
         if model == "tiles":
             return tile_check(extra, how)
+        if check == "idea+gemma figures":
+            return figure_words_check(extra)
         if model == "idea":
             return idea_check(extra, how)
+        if how in OWN_LEVEL:
+            return look_check(self.vectors_for(model, extra, "" if how in ("own-part", "own-crop") else "figures"), self.data, OWN_LEVEL[how])
+        if how == "name-pictured":
+            return name_check(self.vectors_for(model), "pic", ["art", *SYMBOLS])
+        if how == "name-figure":
+            return name_check(self.vectors_for(model, kind="figures"), "pic", BOXED)
         if how.startswith("name-"):
             return name_check(self.vectors_for(model), how[5:])
-        return picture_check(self.vectors_for(model, extra, how.startswith(("plain", "piece"))), how)
+        return picture_check(self.vectors_for(model, extra, "figures" if how.endswith("figure") else "plain" if how.startswith(("plain", "piece")) else ""), how)
+
+    def inputs(self, check):
+        """The saved files a check reads. Stops when one of them lacks a mark."""
+        model, _, extra = check.split(" ")[0].partition("+")
+        if model in ("idea", "tiles"):
+            files = {"idea": ["desc.npz", "describe.json", "figure_words.npz", "figures.json"], "tiles": [f"patch_{extra}.npz"]}[model]
+            files = [WORK / "vec" / f for f in files if (WORK / "vec" / f).exists()]
+            if model == "idea":
+                said = load("vec/figures.json" if check.endswith("figures") else "vec/describe.json")
+                self.data.require(check, said, None)
+            return files
+        if model not in self.checked:
+            at = self.vectors_for(model)
+            self.data.require(model, at.pictures, at.text_at or None)  # some models cannot read names
+            self.checked.add(model)
+        return model_files(model)
 
     def scores(self, check, kinds):
         """One kind at a time, so a check can be cached and reused by several alarms."""
         out = {"cal": {}, "pair": {}, "week": {}}
         for ab in kinds:
-            one = cached(self.data, f"{check.replace(' ', '_')}_{ab}", lambda: everything(self.data, self.function(check), [ab]))
+            one = cached(self.data, f"{check.replace(' ', '_')}_{ab}", self.inputs(check), lambda: everything(self.data, self.function(check), [ab]))
             for part in out:
                 out[part].update(one[part])
         return out
