@@ -1,0 +1,72 @@
+import numpy as np
+import pytest
+
+pytest.importorskip("cv2")
+from PIL import Image, ImageDraw
+
+from evals.visual_alarms.scores import best, cutoff, normal, spread
+from evals.visual_alarms.views import pieces, plain, plain_views, square, views
+
+
+def logo(ink="black", paper="white"):
+    """A disc on the left and a bar of "lettering" on the right."""
+    image = Image.new("RGB", (300, 100), paper)
+    draw = ImageDraw.Draw(image)
+    draw.ellipse([10, 20, 70, 80], fill=ink)
+    draw.rectangle([110, 40, 290, 60], fill=ink)
+    return image
+
+
+LETTERING = [[[108, 38], [292, 38], [292, 62], [108, 62]]]
+
+
+def test_painting_out_the_words_leaves_only_the_symbol():
+    drawing = np.asarray(views(logo(), LETTERING, ["art"])["art"])
+    assert drawing.shape[1] < 80  # the bar is gone, so what is left is as wide as the disc
+
+
+def test_words_only_logo_has_no_drawing():
+    image = Image.new("RGB", (200, 60), "white")
+    ImageDraw.Draw(image).rectangle([20, 20, 180, 40], fill="black")
+    looks = views(image, [[[15, 15], [185, 15], [185, 45], [15, 45]]], ["full", "art", "sym0", "txt"])
+    assert set(looks) == {"full", "txt"}
+
+
+def test_plain_style_ignores_colour_and_light_on_dark():
+    a, b = np.asarray(plain(logo()), float), np.asarray(plain(logo("yellow", "navy")), float)
+    assert np.abs(a - b).mean() < 1
+
+
+def test_symbol_read_as_letters_is_still_a_piece():
+    boxes = LETTERING + [[[8, 18], [72, 18], [72, 82], [8, 82]]]  # the reader took the disc for an O
+    found = pieces(logo(), boxes)
+    assert "k0" in found and abs(found["k0"].width - found["k0"].height) <= 2
+    assert {"b0", "b1"} <= set(found)
+
+
+def test_blank_and_tiny_pictures_do_not_crash():
+    for image in (Image.new("RGB", (40, 40), "white"), Image.new("RGB", (3, 2), "red")):
+        assert "full" in views(image, [], ["full", "art", "sym0", "c0", "L"])
+        assert "bfull" in plain_views(image, [])
+        assert square(image).width == square(image).height
+
+
+def test_best_takes_the_highest_look_and_marks_without_looks_are_unknown():
+    a, b = np.eye(3, dtype=np.float32), np.eye(3, dtype=np.float32)
+    s = best(a, np.array([0, 0, 2]), 3, b, np.array([0, 1, 1]), 2)
+    assert s[0].tolist() == [1, 1] and s[2].tolist() == [0, 1] and np.isnan(s[1]).all()
+
+
+def test_cutoff_gives_the_asked_number_of_neutral_trips():
+    neutral = np.random.default_rng(0).normal(size=(50, 400))
+    neutral[3, 5] = np.nan
+    assert (neutral > cutoff(neutral, 2)).sum() == 100
+
+
+def test_normalising_takes_out_marks_that_are_like_everything():
+    rng = np.random.default_rng(1)
+    s = rng.normal(size=(30, 500)) * 0.01
+    s[0] += 0.5  # a very plain client mark
+    z = normal(s, spread(s, 50), spread(s.T, 20))
+    assert (s[0] > s[1:].max()).all()  # raw, it beats every other mark on everything
+    assert abs(z[0].mean() - z[1:].mean()) < 4  # normalised, the lead is gone from its own side

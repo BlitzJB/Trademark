@@ -1,0 +1,11 @@
+numpy
+pillow
+opencv-python-headless<5
+rapidfuzz
+rapidocr            # prepare
+torch
+open_clip_torch     # embed, tiles
+timm                # embed, tiles
+sentence-transformers   # embed, describe embed
+vllm                # describe write, in its own environment
+pytest
