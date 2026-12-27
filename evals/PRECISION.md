@@ -4,28 +4,34 @@
 
 | Open corpus, journal 2292, 100 famous brands | Before | After |
 |---|---|---|
-| Flags per client a week | 48.4 | 29.7 |
-| Middle client | 43 | 26 |
-| Clients with typed names only | 37.5 | 22.1 |
+| Flags per client a week | 48.4 | 32.0 |
+| Middle client | 43 | 30 |
+| Clients with typed names only | 37.5 | 23.8 |
 | Real conflicts caught, first records | 726 of 741 | 726 of 741 |
 | Real conflicts caught, corrected records | 733 of 741 | 733 of 741 |
 | Constructed conflicts caught | 381 of 381 | 381 of 381 |
 | Harmless near misses flagged | 146 of 253 | 130 of 253 |
 
-2,534 of the week's flags had been read one by one before the filter was written. It drops 686 of them, all judged false, and
+2,534 of the week's flags had been read one by one before the filter was written. It drops 659 of them, all judged false, and
 keeps all 64 that were not.
 
 ## The rules, and what each removes
 
 | Rule | Flags a client a week | Why |
 |---|---|---|
-| Unrelated goods need two kinds of alarm | 12.3 | A faint likeness matters when buyers could meet both marks. Related classes come from the UK cross-search list and the US coordinated classes, not from our cases. |
-| Small print: a likeness with only a second line of the application's logo needs two kinds | 3.6 | Mostly slogans and trade words |
+| Unrelated goods need two kinds of alarm | 12.2 | A faint likeness matters when buyers could meet both marks. Related classes come from the UK cross-search list and the US coordinated classes, not from our cases. |
 | "Weak signs together" with a single kind of sign | 1.4 | Nothing came together |
-| Shared common words (INDIA, PHARMA, INSTITUTE) | 1.0 | Nobody owns them. Words with a picture of their own, such as STAR or TIGER, are not on the list. |
+| Small print: a likeness only with a slogan or trade words in a second line of the application's logo needs two kinds | 1.3 | "Taste of India" is nobody's brand. Shorter second lines may be a second brand and count in full. |
+| Shared common words (INDIA, PHARMA, INSTITUTE) | 1.1 | Nobody owns them. Words with a picture of their own, such as STAR or TIGER, are not on the list. A word that opens the client's name (ROYAL ENFIELD) still counts on the same goods. |
 | Four or more words read off the client's own pack need two kinds | 0.5 | The likeness is with "natural trace minerals", not with TATA |
 
 These always pass alone: a copied picture, the same name read in both logos, the same short code, and any flag where a goods class is unknown.
+
+**Well-known clients.** A client whose record says `"well_known": true` skips the goods rule, because such a mark can object on any goods.
+None of the 100 brands is marked so in the figures above. With all of them marked, the filter leaves 43.2 flags a client a week.
+
+**A second week.** On the 2,278 typed names of journal 2291, which had no part in the rules, the filter removes 31% of the flags. On the
+typed names of 2292 it removes 32%. Name and filing alarms only; the logos of 2291 were not read.
 
 ## Checked on conflicts nobody tuned on
 
@@ -35,18 +41,23 @@ them across classes, and the review thread's 222 real and 293 invented pairs. Na
 - Of the 2,864 that trip an alarm, the filter drops none. That includes all 168 in unrelated classes.
 - Had none of the 1,306 cross-class pairs been on the lists of related classes, 30 would have been dropped. 20 of those are one dispute
   (MELISSA / MELLIZOS). So the lists matter, and a class that is not on them is the filter's main risk.
-- Had every likeness been in small print, 73 of 2,864 would have been dropped, 29 of them among the 515 outside pairs, mostly translations.
+- The outside pairs mostly have unknown or related goods and a main name, so they say little about the goods and small-print rules.
+  The review thread therefore forced the worst case. With unrelated classes on every pair and no same-goods alarms, the goods rule drops 11 of 204
+  real disputes (McDONALD'S / MACCOFFEE, COCA-COLA / KOKE) and 37 of 286 invented ones. Most of those were fought over related goods.
+- Had every likeness been in a second line, 5 of 2,864 would be dropped, none of them a real dispute from the review thread's list.
 
 ## Tried and not taken
 
-- Dropping "weak signs together". It was alone in 5.3 flags a client a week (3.1 after this filter), and none of 100 we read was real, but it alone catches 7 of
+- Dropping "weak signs together". It was alone in 5.3 flags a client a week (3.4 after this filter), and none of 100 we read was real, but it alone catches 7 of
   the 2,921 outside conflicts (FERTUM / FOR SOIL FERTILIZERS, CHATORI / CHIKU). A higher cut-off loses some of them as well.
 - Dropping flags that rest on one name alarm on related goods. That loses real conflicts, GUARANÁ JESUS / GZUS among them.
 - Asking for two families of alarm, not two kinds, on unrelated goods. It loses VARA / AVARA.
 
 ## Limits
 
-- The rules came from reading flags of this one week and these 100 brands. The saving may be smaller elsewhere.
+- The rules came from reading flags of one week, for these 100 brands. Smaller clients were not measured.
+- Dropped flags are listed in `dropped.tsv` with their rule. Until the goods rule has been tested on Indian disputes across classes,
+  pass them to the agent's short check and don't delete them.
 - The outside conflicts are mostly foreign. Of the 202 Indian real cases, 74 have a class missing and pass the goods rule for that reason.
   If every missing class in the open corpus were unrelated, it would lose two real cases (SUKKI / NATURALSUQ and OCB / OOBERG) and two
   constructed ones.

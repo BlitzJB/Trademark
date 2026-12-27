@@ -60,6 +60,21 @@ def test_common_words():
     assert rule(trip("meaning: dictionary", "SUN", "PRABHAT", "sun: SUN = PRABHAT")) == ""
     assert rule(trip("sound: shared word", "BLUE STAR", "STAR INDIA", "star / star")) == ""
     assert rule(trip("sound: shared word", "INDIA", "INDIYA", "india / india")) == ""          # the whole brand
+    royal = trip("sound: shared word", "ROYAL ENFIELD", "ROYAL MOTORS", "royal / royal")
+    assert rule(royal) == ""
+    assert rule(royal, ours={12}, theirs={37}) == "common word"
+    assert rule(trip("meaning: Indian words", "HELPAGE INDIA", "भारतीय", "भारतीय")) == "common word"
+
+
+def test_well_known_clients_skip_the_goods_rule():
+    assert judge([trip("sound: English", "MCDONALD'S", "MACCOFFEE")], {30}, {12}) == ([], "unrelated goods")
+    assert judge([trip("sound: English", "MCDONALD'S", "MACCOFFEE")], {30}, {12}, well_known=True)[0]
+
+
+def test_indian_words_stay_whole():
+    assert flag_filter.words("सूर्यफूल भारत") == ["सूर्यफूल", "भारत"]
+    assert flag_filter.words("പുലി தாமரை ক্\u200cষ") == ["പുലി", "தாமரை", "ক্\u200cষ"]
+    assert rule(trip("Indian scripts", "सूर्यफूल", "SUNFLOWER", ours_from="main")) == ""
 
 
 def test_weak_signs_must_come_together():
@@ -69,9 +84,12 @@ def test_weak_signs_must_come_together():
 
 
 def test_small_print_and_pack_text():
-    assert rule(trip("spelling: letters", theirs_from="second")) == "small print"
-    assert rule(trip("spelling: letters", theirs_from="second"), trip("sound: English", theirs_from="second")) == ""
-    assert rule(trip("spelling: letters", theirs_from="second"), trip("spelling: letters", theirs_from="main")) == ""
+    slogan = trip("spelling: letters", theirs="TASTE OF INDIA", theirs_from="second")
+    assert rule(slogan) == "small print"
+    assert rule(trip("spelling: letters", theirs="PREMIUM QUALITY", theirs_from="second")) == "small print"
+    assert rule(slogan, trip("sound: English", theirs="TASTE OF INDIA", theirs_from="second")) == ""
+    assert rule(slogan, trip("spelling: letters")) == ""
+    assert rule(trip("spelling: letters", theirs="GREEN MIRACLE", theirs_from="second")) == ""       # a second brand
     pack = "TATA SALT ROCK SALT WITH NATURAL TRACE MINERALS"
     assert rule(trip("spelling: runs", pack, "MINERALS", ours_from="main")) == "pack text"
     assert rule(trip("spelling: runs", pack, "MINERALS", ours_from="typed")) == ""

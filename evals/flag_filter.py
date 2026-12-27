@@ -10,10 +10,13 @@ Five rules. They come from reading 4,292 trips one by one (eval/triage/precision
 kept only because it lost no real conflict, on the open corpus or on fresh ones (see evals/PRECISION.md).
 
   common word     A trip that rests on words anybody may use (INDIA, PHARMA, SPECIAL) is ignored, if the client's name has another word.
+                  Not when that word opens the client's name (ROYAL ENFIELD) and the goods are in the same class.
   one weak sign   "weak signs together" is ignored when it holds a single kind of sign, for then nothing came together.
   unrelated goods Goods neither in the same class nor in classes the UK or US office lists as related need two kinds of alarm.
                   A copied picture, the same name read in both logos and the same short code pass alone. So does an unknown class.
-  small print     A likeness with a second line of the application's logo only, not its main name, needs two kinds of alarm.
+                  A client whose record says "well_known": true skips this rule, for such a mark can sue over any goods.
+  small print     A likeness only with a slogan or trade words in a second line of the application's logo needs two kinds of alarm.
+                  A shorter second line may be a second brand, and counts in full.
   pack text       So does a likeness with four or more words read off the client's own logo or pack.
 """
 import argparse
@@ -32,7 +35,8 @@ SAME_KIND = {"safety net: tuned embeddings": "meaning", "sound: shared word, Ind
 ENOUGH_ALONE = {"logo: same picture", "logo: shared piece of a picture", "logo: picture idea in words", "logoread-same"}
 SAME_CODE = 1000                            # "short code" scores far above this when both marks are the same code
 READ_FROM_LOGO = {"main", "indic", "second", "other"}
-PACK_TEXT = 4                               # words
+PACK_TEXT = SLOGAN = 4                      # words
+IN_SLOGANS = set("a are by for from in is it its of on our the to we with you your".split())
 # Words that single nobody out: countries, company forms, trades, goods, praise and titles. Words with a picture or an idea of
 # their own (STAR, TIGER, SUN) are left out on purpose, because marks built on them do conflict.
 COMMON = set("""
@@ -67,7 +71,8 @@ def may_compete(ours, theirs):
 
 
 def words(text):
-    return re.findall(r"[^\W_]+", (text or "").lower())
+    # \W alone would cut Indian words at every vowel sign.
+    return re.findall(r"(?:[^\W_]|[\u0900-\u0d7f\u200c\u200d])+", (text or "").lower())
 
 
 def plain(alarm):
@@ -78,14 +83,23 @@ def kinds(trips):
     return {SAME_KIND.get(plain(t["alarm"]), plain(t["alarm"])) for t in trips} - {WEAK}
 
 
-def on_common_word(trip):
+def on_common_word(trip, same_class):
     shared = trip.get("shared") or ""
     if not shared or plain(trip["alarm"]) == WEAK:
         return False
     # The dictionary writes "meaning: OUR WORD = THEIR WORD; ...", the others "our word / their word".
     parts = [p.split(":", 1)[-1] if "=" in p else p for p in shared.split(";")]
     found = [w for p in parts for w in words(p)]
-    return bool(found) and COMMON.issuperset(found) and any(len(w) > 1 and w not in COMMON for w in words(trip.get("client_name")))
+    name = words(trip.get("client_name"))
+    if not found or not COMMON.issuperset(found) or same_class and name[:1] and name[0] in found:
+        return False
+    return any(len(w) > 1 and w not in COMMON for w in name)
+
+
+def on_slogan(trip):
+    line = words(trip.get("application_name"))
+    return trip.get("application_from") == "second" and (
+        len(line) >= SLOGAN or not IN_SLOGANS.isdisjoint(line) or COMMON.issuperset(line))
 
 
 def one_weak_sign(trip):
@@ -97,9 +111,10 @@ def stands_alone(trip):
     return alarm in ENOUGH_ALONE or alarm == "short code" and float(trip["score"] or 0) > SAME_CODE
 
 
-def judge(trips, ours, theirs):
+def judge(trips, ours, theirs, well_known=False):
     """(trips that count, "") or ([], the rule that drops the flag). ours, theirs: sets of goods classes."""
-    left = [t for t in trips if not on_common_word(t)]
+    same_class = not ours or not theirs or bool(ours & theirs)
+    left = [t for t in trips if not on_common_word(t, same_class)]
     if not left:
         return [], "common word"
     left = [t for t in left if not one_weak_sign(t)]
@@ -107,9 +122,9 @@ def judge(trips, ours, theirs):
         return [], "one weak sign"
     if any(map(stands_alone, left)) or len(kinds(left)) > 1:
         return left, ""
-    if not may_compete(ours, theirs):
+    if not well_known and not may_compete(ours, theirs):
         return [], "unrelated goods"
-    if all(t.get("application_from") == "second" for t in left):
+    if all(map(on_slogan, left)):
         return [], "small print"
     if all(t.get("client_from") in READ_FROM_LOGO and len(words(t["client_name"])) >= PACK_TEXT for t in left):
         return [], "pack text"
@@ -132,11 +147,13 @@ def main():
     given = {str(m["id"]): m["classes"] for path in args.classes for m in read(path)}
     classes = lambda m: set(map(int, given.get(str(m["id"])) or m["classes"] or []))
     marks, week = ({str(m["id"]): classes(m) for m in read(path)} for path in (args.corpus / args.part / "marks.jsonl", args.week / "marks.jsonl"))
-    brand, by_brand = {}, defaultdict(set)
+    brand, by_brand, well_known = {}, defaultdict(set), set()
     for path in args.clients or [args.corpus / "background" / f"clients-{args.part}.jsonl"]:
         for m in read(path):
             brand[str(m["id"])] = m["brand"]
             by_brand[m["brand"]] |= classes(m)
+            if m.get("well_known"):
+                well_known.add(m["brand"])
     goods = {("pair", p["pair_id"]): (marks[p["client_id"]], marks[p["application_id"]]) for p in read(args.corpus / args.part / "pairs.jsonl")}
 
     def flag(row):
@@ -155,7 +172,7 @@ def main():
 
     kept, dropped = set(), []
     for key, found in trips.items():
-        left, rule = judge(found, *(goods[key] if key[0] == "pair" else (by_brand[key[0]], week[key[1]])))
+        left, rule = judge(found, *goods[key]) if key[0] == "pair" else judge(found, by_brand[key[0]], week[key[1]], key[0] in well_known)
         kept.update(map(id, left))
         if rule:
             dropped.append((*key, rule, "; ".join(sorted({t["alarm"] for t in found}))))
