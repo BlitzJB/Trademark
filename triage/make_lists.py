@@ -1,6 +1,8 @@
 """Build test lists: real journal-week lists of the test clients, with known conflicts hidden in them.
 
-    python make_lists.py CORPUS_DIR WEEK_DIR LABELS.json OUT_DIR
+    python make_lists.py CORPUS_DIR WEEK_DIR LABELS.json OUT_DIR [RESULTS]
+
+RESULTS is the folder inside CORPUS_DIR that holds the flags: `results`, or `results-filtered` after the filter step.
 
 Uses the OPEN part of the corpus only. Never point this at heldout/.
 Writes OUT_DIR/lists/ (what the readers may see) and OUT_DIR/key.csv (the answers). Never put key.csv
@@ -22,6 +24,7 @@ SHEET = (5, 4)  # logos across and down
 CELL, LABEL = 240, 28
 
 corpus, week, labels_file, out = map(Path, sys.argv[1:5])
+results = corpus / (sys.argv[5] if len(sys.argv) > 5 else "results")
 rng = random.Random(27)
 rows = lambda f: [json.loads(x) for x in open(f, encoding="utf-8")]
 table = lambda f: list(csv.DictReader(open(f, encoding="utf-8-sig")))
@@ -31,7 +34,7 @@ main_names = lambda r: [n for n, role in zip(r["names"], r["role"]) if role != "
 
 def alarms_from(name, key):
     found = defaultdict(dict)
-    for d in sorted((corpus / "results").iterdir()):
+    for d in sorted(results.iterdir()):
         if not (d / name).exists():
             continue
         for r in table(d / name):
