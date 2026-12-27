@@ -73,10 +73,13 @@ class Data:
         self.marks = {m["id"]: Mark(m["id"], key(source, m["id"]) if m["image"] else None, m["text"]) for m in jsonl(CORPUS / part / "marks.jsonl")}
         watch = jsonl(CORPUS / f"background/clients-{part}.jsonl")
         self.watch = [Mark(m["id"], self.roles[part + "_bg"].get(m["id"]), m["text"]) for m in watch]
-        self.brand = {m["id"]: m["brand"] for m in watch}
+        self.brand = {m["id"]: m["brand"] for m in watch}  # the usual 100 clients, which every load figure is about
+        fixed = CORPUS / "background/clients-corrected.jsonl"  # client marks from corrected records; their load is reported apart
+        extra = [fixed] if part == "open" and fixed.exists() else []
+        self.watch += [Mark(m["id"], key(source, Path(m["image"]).stem) if m["image"] else None, m["text"]) for path in extra for m in jsonl(path)]
         self._same = {}
         self.files = [*(SOURCES[s] / "marks.jsonl" for s in ("w1", "w2")), *(CORPUS / part / f for f in ("marks.jsonl", "pairs.jsonl")),
-                      CORPUS / f"background/clients-{part}.jsonl", *(WORK / f"store/{f}.json" for f in ("roles", "lettering", "drawn_names", "texts")), WORK / "vec/describe.json"]
+                      CORPUS / f"background/clients-{part}.jsonl", *extra, *(WORK / f"store/{f}.json" for f in ("roles", "lettering", "drawn_names", "texts")), WORK / "vec/describe.json"]
 
     def cases(self):
         """The answers. Only for the reports, never for a cut-off."""

@@ -4,6 +4,7 @@ import pytest
 pytest.importorskip("cv2")
 from PIL import Image, ImageDraw
 
+from evals.visual_alarms.alarms import unjudged
 from evals.visual_alarms.common import fingerprint
 from evals.visual_alarms.figures import figure_views, read
 from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, spread
@@ -103,3 +104,11 @@ def test_a_mark_without_a_vector_stops_the_run():
     for pictures, names in ((set(), {"NAME"}), ({"logo"}, set())):
         with pytest.raises(SystemExit):
             data.require("model", pictures, names)
+
+
+def test_a_pair_no_check_could_score_is_reported_with_a_reason():
+    data = Data.__new__(Data)
+    data.marks = {"a": Mark("a", "x", None), "b": Mark("b", "y", None), "t": Mark("t", None, "ACME")}
+    data.pairs = [{"pair_id": p, "client_id": c, "application_id": a} for p, c, a in (("scored", "a", "b"), ("not", "b", "a"), ("typed", "t", "t"))]
+    found = unjudged(data, {("scored", "idea"): -1.0}, {"idea": {"some check": ["II"]}})
+    assert [(p, alarm) for p, alarm, _ in found] == [("not", "idea")] and found[0][2]

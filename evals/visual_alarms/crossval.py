@@ -42,7 +42,7 @@ def trips(checks, check, kinds, strictness):
     week = set()
     if kinds in s["week"]:
         table, clients, applications = s["week"][kinds]
-        week = {(data.brand[clients[i]], applications[j]) for i, j in zip(*(table > at).nonzero())}
+        week = {(data.brand[clients[i]], applications[j]) for i, j in zip(*(table > at).nonzero()) if clients[i] in data.brand}
     return cases, week
 
 

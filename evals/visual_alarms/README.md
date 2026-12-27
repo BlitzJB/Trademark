@@ -21,6 +21,10 @@ picture we hold shows no link. Most of the other catches below are typed names, 
 | ... the 33 clients with a logo | 15.5 | **47.7** |
 | ... the 67 clients with only names | 3.7 | 21.3 |
 
+The right-hand column depends on the other threads' files, which keep changing. With their files of 27 December,
+11:35 UTC, all alarms together catch 724 at 37.2 trips per client (56.7 with a logo, 27.6 with only names). The visual
+column has not moved.
+
 Plan the agent step on the two client groups, not on the average. The other alarms alone catch 667 at 25.6 trips.
 
 | Alarm | Real caught | Trips per client a week | Real conflicts caught by no other alarm of any thread |
@@ -152,3 +156,6 @@ about three hours on an A5000, about a dollar. Saved scores carry a hash of the 
 so another week never gets old scores, and a mark without a vector stops the run. DINOv3 gives NaNs in float16; use float32.
 
 `alarms` writes `pairs.csv` and `week.csv` in the corpus's shared format, and the cut-offs to `settings/cutoffs.txt`.
+A pair of a kind an alarm judges, but where nothing could be compared, is written as `na` with the reason. On the open part
+that is 239 logo pairs for "picture idea in words". `week.csv` also holds the 24 client marks from corrected records;
+every load figure here leaves them out.
