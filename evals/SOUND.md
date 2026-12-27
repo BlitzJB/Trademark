@@ -35,7 +35,7 @@ that need saved vectors, the filing alarms and the logo alarms did not run there
 
 - "Fresh" is 3,000 conflicts from the other part of the same suites, never used for tuning. The two lost at 5% are USPAY / YUZPAY and MOLECADUO / MOLEKITA.
 - `CUT` holds the 2% row, rounded.
-- These savings leave Indian-script names alone. A second look at those adds 1 to 3 flags at the cuts shown.
+- These savings leave Indian-script names alone. A second look at those adds 0 to 3 flags at the cuts shown (42 in all for `confirmed`).
 - At the 5% cut with Indian scripts included, 68 flags go. 54 of them had been read before; none was judged a claim.
 - The 2,864 outside conflicts hardly test this: only 2 depend on sound. The evidence on lost conflicts rests on 6 open, 24 tuning and 23 fresh cases.
 
