@@ -26,33 +26,33 @@ No case was found to be without merit, so nothing is exempted.
 ## Running it
 
     python -m evals.build_dictionary foreign-words.tsv              # once; a ready copy is in eval/filing-reasons/
-    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --corpus DIR --week SUITE --out OUT --budgets 1,0.2 1,0.5 1,20 --calibrate
-    python -m evals.run_alarms ... --budgets 40,4 --calibrate       # the loose run, for the same goods only
+    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --calibrate --budgets 1,0.2 1,0.5 1,20
+    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --corpus DIR --week SUITE --out OUT --budgets 1,0.2 1,0.5 1,20
+    python -m evals.run_alarms ... --calibrate --budgets 20,8       # then the same without --calibrate: the loose run
     python -m evals.same_goods LOOSE_RUN OUT --corpus DIR --week SUITE --classes evals/watch_brand_classes.json --known evals/known_same_goods.json
     python -m evals.filing_picture_alarms --out OUT                 # needs the vectors of evals.visual_alarms
 
 Settings used: dictionary at 0.2 false trips a week everywhere and 20 on the same goods; the other new name alarms at 0.5; the
-existing narrow name alarms at 4 on the same goods; the pictured name at strictness 0.5.
+shared-word alarms at 8 on the same goods; the pictured name at strictness 0.5. Use a DIR of its own for the filing alarms.
 
 ## Results on the open cases
 
-| Step | Caught, original records | Caught, corrected records | Trips per client a week |
+| Step | Caught, first records | Caught, corrected records | Trips per client a week |
 |---|---|---|---|
-| All alarms as they were | 707 (95.4%) | 720 (97.2%) | 28.7 |
-| + `meaning: dictionary` | 713 (96.2%) | 726 (98.0%) | 29.7 |
-| + `meaning: same pattern` | 714 (96.4%) | 727 (98.1%) | 29.7 |
-| + `short code: joined` | 715 (96.5%) | 728 (98.2%) | 29.8 |
-| + `sound: Chinese` | 715 (96.5%) | 729 (98.4%) | 29.8 |
-| + `logo: name, pictured` | 715 (96.5%) | 729 (98.4%) | 30.7 |
-| + looser dictionary, same goods only | 718 (96.9%) | 732 (98.8%) | 34.8 |
-| + looser narrow name alarms, same goods only | 722 (97.4%) | 736 (99.3%) | 40.7 |
+| First full run, before the filings were read | 707 (95.4%) | 720 (97.2%) | 28.7 |
+| With the name thread's round 1 fixes | 710 (95.8%) | 722 (97.4%) | 29.1 |
+| + translation dictionary | 715 (96.5%) | 727 (98.1%) | 29.8 |
+| + same pattern of ideas | 715 (96.5%) | 727 (98.1%) | 29.8 |
+| + short code joined to a word | 716 (96.6%) | 728 (98.2%) | 29.9 |
+| + Chinese names read aloud | 716 (96.6%) | 729 (98.4%) | 29.9 |
+| + client name pictured in the logo | 716 (96.6%) | 729 (98.4%) | 30.9 |
+| + looser translation cut-off, same goods only | 719 (97.0%) | 733 (98.9%) | 34.6 |
+| + looser shared-word cut-offs, same goods only | 723 (97.6%) | 737 (99.5%) | 36.3 |
 
-All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 109 of 253.
+All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 108 of 253.
 
-Five are left. 0631 (PUMA) and 1871 (lips) were each shown to work with the inside-a-shape look and the office codes, but neither is
-in the joint run. 0349, 0612 and 2331 need a picture we could not get, and stay misses.
-
-Loosening chosen on four fifths of the cases and scored on the rest, 20 times over: 735.5 on average, 732 to 736.
+Four are left. 0349, 0612 and 2331 need a picture we could not get, and stay misses. 0631 (PUMA) works with the inside-a-shape look,
+which is not in the joint run. 1871 is caught only just (1.005), and through VENUS and BEAUTY, not the lips both logos show.
 
 Outside check, 219 name pairs written by the review thread: the dictionary alone catches 28 of 52 translations at its normal cut-off
 and 42 at the same-goods one (23 and 35 before Indian scripts, nasal vowels and C for CH were handled, which was after seeing the misses).

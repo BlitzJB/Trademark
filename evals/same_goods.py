@@ -1,20 +1,23 @@
 """Keep the trips of a looser run only where both marks cover the same class of goods.
 
 A US board lowered the bar in VITA / VISA LIGHTING and PINKCOW / RED BULL because the goods were identical: "less similarity is
-required". So every narrow name alarm gets a second, looser cut-off that counts only between marks in the same class.
+required". So the alarms for a shared word, spelled or said alike, and the dictionary get a second, looser cut-off that counts
+only between marks in the same class.
 
     python -m evals.same_goods LOOSE_RUN OUT --corpus DIR --week SUITE_DIR --classes evals/watch_brand_classes.json [--known FILE]
 
-LOOSE_RUN is a folder written by evals.run_alarms or evals.filing_alarms with bigger budgets. The three broad safety nets are left
-out: loosened, they let nearly everything in the class through. --known lists pairs whose goods the filing itself says are the
-same, for records without classes ({pair_id: where it says so}). A pair with no class on a side and no such note is left out.
+LOOSE_RUN is a folder written by evals.run_alarms or evals.filing_alarms with bigger budgets. Other alarms in it are ignored:
+loosened too, they added 5 trips a client a week and caught nothing more. --known lists pairs whose goods the filing itself says
+are the same, for records without classes ({pair_id: where it says so}). A pair with no class on a side and no such note is left out.
 """
 import argparse
 import csv
 import json
 from pathlib import Path
 
-from .run_alarms import NETS, read
+from .run_alarms import read
+
+LOOSENED = {"meaning: dictionary", "main word: covered", "main word: inside, respelt", "sound: shared word", "sound: shared word, S for Z"}
 
 
 def rows(path):
@@ -46,7 +49,7 @@ def main():
         with open(args.out / name, "w", encoding="utf-8", newline="") as f:
             out = None
             for r in rows(args.loose / name):
-                if r["alarm"] in NETS or not wanted(r):
+                if r["alarm"] not in LOOSENED or not wanted(r):
                     continue
                 out = out or csv.DictWriter(f, r.keys())
                 if f.tell() == 0:

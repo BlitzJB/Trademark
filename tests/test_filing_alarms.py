@@ -101,11 +101,11 @@ def test_same_goods_keeps_only_the_same_class(tmp_path, monkeypatch):
     lines(tmp_path / "corpus/background/clients-open.jsonl", [dict(id="w", brand="Tata")])
     lines(tmp_path / "week/marks.jsonl", [dict(id=1, classes=["12"]), dict(id=2, classes=["30"])])
     (tmp_path / "classes.json").write_text('{"TATA": [12]}')
-    table(tmp_path / "loose/pairs.csv", "pair_id,alarm,tripped,score", "ca,sound,1,1.1", "cb,sound,1,1.2", "ca,meaning,1,1.3")
-    table(tmp_path / "loose/week.csv", "client_id,application_id,alarm,score", "w,1,sound,1.1", "w,2,sound,1.2")
+    table(tmp_path / "loose/pairs.csv", "pair_id,alarm,tripped,score", "ca,sound: shared word,1,1.1", "cb,sound: shared word,1,1.2", "ca,meaning,1,1.3")
+    table(tmp_path / "loose/week.csv", "client_id,application_id,alarm,score", "w,1,sound: shared word,1.1", "w,2,sound: shared word,1.2")
     monkeypatch.setattr(sys, "argv", ["same_goods", str(tmp_path / "loose"), str(tmp_path / "out"), "--corpus", str(tmp_path / "corpus"),
                                       "--week", str(tmp_path / "week"), "--classes", str(tmp_path / "classes.json")])
     same_goods.main()
     read = lambda name: list(csv.reader(open(tmp_path / "out" / name)))[1:]
-    assert read("pairs.csv") == [["ca", "same goods, sound", "1", "1.1"]]
-    assert read("week.csv") == [["w", "1", "same goods, sound", "1.1"]]
+    assert read("pairs.csv") == [["ca", "same goods, sound: shared word", "1", "1.1"]]
+    assert read("week.csv") == [["w", "1", "same goods, sound: shared word", "1.1"]]
