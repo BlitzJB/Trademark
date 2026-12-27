@@ -132,3 +132,15 @@ def test_a_new_trip_wins_over_todays_row(translated):
     pairs.prepare(["HAATHI"])
     kept = settle(pairs, ["ELEPHANT"], ["HAATHI"], True, [{"alarm": DICTIONARY, "score": "9"}])
     assert row_of(kept[DICTIONARY])[1::2] == ["ELEPHANT", "HAATHI", "elephant: ELEPHANT = HAATHI"]
+
+
+def test_learned_words_add_trips_and_take_none_away(translated, tmp_path):
+    base, more = tmp_path / "base", tmp_path / "more"
+    base.write_text(WORDS, encoding="utf-8")
+    more.write_text("Tamil\tvilakkugal\tlights|lamps\n", encoding="utf-8")
+    learned = Translated(Readings(base, more), PAST)
+    pairs = Pairs(translated, CLOSE, Glosses({}, [[n] for n in PAST]), learned)
+    pairs.prepare(["VILAKKUGAL", "HAATHI"])
+    assert pairs.best(["LAMPS"], ["VILAKKUGAL"], True)[SAME_GOODS + DICTIONARY][0] >= 1
+    assert pairs.best(["ELEPHANT"], ["HAATHI"], True)[DICTIONARY] == judged(translated, "ELEPHANT", "HAATHI")[DICTIONARY]
+    assert not judged(translated, "LAMPS", "VILAKKUGAL")

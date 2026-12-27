@@ -8,6 +8,7 @@
         --week SUITE_DIR --out OUT --classes FILE... [--readings FILE...] [--clients FILE...] [--part open]
     python -m evals.translations ... --list-missing DIR            writes the names that have no gloss yet, and stops
     python -m evals.translations ... --no-glosses                  the dictionary alarm alone: no language model, and not today's alarm
+    python -m evals.translations ... --indian-words indian-words.tsv    adds the words of evals.build_indian_words (8 GB of memory)
 
 OUT gets pairs.csv and week.csv in the format of the corpus's score.py. They replace the rows of "meaning: dictionary" and
 "same goods, meaning: dictionary" in RESULTS, the folder written by evals.filing_alarms and evals.same_goods (today's alarm).
@@ -43,6 +44,7 @@ from .same_goods import alike
 
 DICTIONARY, GLOSS, SAME_GOODS = "meaning: dictionary", "meaning: gloss", "same goods, "
 ANYWHERE, ON_SAME_GOODS, GLOSS_CUT = 0.67, 0.50, 0.45
+LEARNED = 1.2         # a match that only the learned Indian words show needs this much more
 MODEL = "embeddinggemma-2"
 PLANTED = "ELEPHANT", "HAATHI"             # a known translation that both alarms must catch in every run
 
@@ -94,11 +96,11 @@ def is_english(word):
 class Readings:
     """What a word may mean in another language, and how likely a shopper is to read it so."""
 
-    def __init__(self, path):
+    def __init__(self, *paths):
         self.latin, self.said, self.urdu = {}, {}, {}
         languages = defaultdict(set)
-        with open(path, encoding="utf-8") as f:
-            for line in f:
+        for path in paths:
+            for line in open(path, encoding="utf-8"):
                 language, word, listed = line.rstrip("\n").split("\t")
                 meanings = [(meaning, max(0.45, 1 - 0.12 * n)) for n, meaning in enumerate(listed.split("|"))]
                 if language not in INDIAN:
@@ -130,7 +132,9 @@ class Readings:
         if ARABIC.search(word):
             return [(m, 0.8 * w) for m, w in self.urdu.get(written(word), {}).items()]
         if word.isascii():
-            keys = [indian_sound(word)] if len(word) > 2 else []
+            # Tamil spellings double a sound in full: VETRTRI is VETRI, PANGKU is PANGU.
+            single = word.replace("trtr", "tr").replace("ngk", "ng")
+            keys = list(dict.fromkeys([indian_sound(word), indian_sound(single)])) if len(word) > 2 else []
         else:
             from indic_matching.sounds import fine_keys, script_of
             keys = list(fine_keys(word)) if script_of(word) != "latn" else []
@@ -388,21 +392,24 @@ COLUMNS = ["client_name", "client_from", "application_name", "application_from",
 class Pairs:
     """Scores marks against marks and says which alarms trip."""
 
-    def __init__(self, translated, closeness, glosses):
-        self.translated, self.closeness, self.glosses = translated, closeness, glosses
+    def __init__(self, translated, closeness, glosses, learned=None):
+        """learned: a second Translated that also knows the words of evals.build_indian_words. It can add trips, never take one away."""
+        self.lists = [(translated, 1.0)] + ([(learned, LEARNED)] if learned else [])
+        self.closeness, self.glosses = closeness, glosses
 
     def prepare(self, names):
         self.names = list(dict.fromkeys(names))
-        self.having, self.glossed = self.translated.index(self.names), self.glosses.index(self.names)
+        self.having, self.glossed = [words.index(self.names) for words, _ in self.lists], self.glosses.index(self.names)
 
     @lru_cache(maxsize=None)
     def against(self, client):
         """{name: [(alarm, score over its cut-off, why)]}, with the same-goods alarms marked as such."""
         out = defaultdict(list)
-        for i, (score, why) in self.translated.compare(client, self.names, self.having).items():
-            if score >= LEAST:
-                name, final = self.names[i], with_closeness(score, self.closeness.share(client, self.names[i]))
-                out[name] += [(DICTIONARY, final / ANYWHERE, why), (SAME_GOODS + DICTIONARY, final / ON_SAME_GOODS, why)]
+        for (words, bar), having in zip(self.lists, self.having):
+            for i, (score, why) in words.compare(client, self.names, having).items():
+                if score >= LEAST:
+                    name, final = self.names[i], with_closeness(score, self.closeness.share(client, self.names[i])) / bar
+                    out[name] += [(DICTIONARY, final / ANYWHERE, why), (SAME_GOODS + DICTIONARY, final / ON_SAME_GOODS, why)]
         for name in self.glosses.near(client, self.glossed):
             score = self.glosses.score(client, name) / GLOSS_CUT
             if score > 0:
@@ -467,6 +474,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("--dictionary", "--models", "--corpus", "--week"):
         parser.add_argument(name, type=Path, required=True)
+    parser.add_argument("--indian-words", type=Path, help="the list of evals.build_indian_words")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--today", type=Path, help="results of today's alarm, for names without a gloss")
     parser.add_argument("--glosses", nargs="*", default=[], help="files of name TAB gloss, or NAMES=ANSWERS")
@@ -512,7 +520,8 @@ def main():
     import json
     past = json.loads((args.models / "journal-names.json").read_text(encoding="utf-8"))
     embed_missing(sorted(every | set(past)), args.models, args.embedder)
-    judge = Pairs(Translated(Readings(args.dictionary), past), Closeness(args.models / "vectors", past), glosses)
+    learned = Translated(Readings(args.dictionary, args.indian_words), past) if args.indian_words else None
+    judge = Pairs(Translated(Readings(args.dictionary), past), Closeness(args.models / "vectors", past), glosses, learned)
     alarms = ALARMS[:2] if args.no_glosses else ALARMS
     judge.prepare([n for _, names, _ in week for n in names] + [n for _, names in sides.values() for n in names] + [PLANTED[1]])
     check_planted(judge, glosses if args.glosses else None)

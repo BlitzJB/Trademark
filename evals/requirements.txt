@@ -22,4 +22,6 @@ opencv-python-headless
 nltk
 # translations.py: how common a word is
 wordfreq
+# build_indian_words.py, only to rebuild the list (GPL, not needed to run the alarms)
+eflomal
 pypinyin
