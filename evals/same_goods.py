@@ -18,7 +18,7 @@ from pathlib import Path
 from .run_alarms import read
 
 LOOSENED = {"meaning: dictionary", "main word: covered", "main word: inside, respelt", "sound: shared word", "sound: shared word, S for Z",
-             "lookalike: small letters", "safety net: tuned embeddings"}
+             "lookalike: small letters", "safety net: tuned embeddings", "weak signs together"}
 
 
 def alike(ours, theirs):

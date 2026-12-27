@@ -131,7 +131,7 @@ def _indic_keys(word):
             keys.append(_spell(dropped, "o"))
     if script == "taml":
         keys.insert(0, _spell(_tamil_voicing(syl)))
-        if keys[0][0] == "c":                             # சூரியன் is Suriyan
+        if keys[0][:1] == "c":                             # சூரியன் is Suriyan
             keys.insert(0, "s" + keys[0][1:])
     return keys
 

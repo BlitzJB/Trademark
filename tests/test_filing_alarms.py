@@ -70,6 +70,10 @@ def test_joined_consonants_are_kept():
     assert plain("सूर्य") == "सूर्य" and plain("prabhāt") == "prabhat"
 
 
+def test_a_lone_tamil_sign_does_not_stop_the_run(dictionary):
+    assert score(Translated("meaning: dictionary", dictionary), "FISH", "\u0bcd")[0] == 0
+
+
 def test_same_pattern():
     assert score(SamePattern("meaning: same pattern"), "RED BULL", "PINKCOW")[0] > 0.5
     assert score(SamePattern("meaning: same pattern"), "RED BULL", "BULL RED")[0] < 0.5
