@@ -60,7 +60,7 @@ def main():
                     if alike(clients[r["client_id"]], week[r["application_id"]]):
                         out.writerow(r)
                 else:                                                   # holds every pair judged
-                    out.writerow({**r, "tripped": r["tripped"] if r["pair_id"] in same else 0})
+                    out.writerow({**r, "tripped": 0} if r["tripped"] == "1" and r["pair_id"] not in same else r)
 
 
 if __name__ == "__main__":

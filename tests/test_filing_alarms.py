@@ -6,7 +6,7 @@ import sys
 import pytest
 
 from evals import same_goods
-from evals.filing_alarms import Dictionary, JoinedCode, Pinyin, SamePattern, Translated
+from evals.filing_alarms import PLANTS, Dictionary, JoinedCode, Pinyin, SamePattern, Translated, filing_alarms
 from evals.filing_picture_alarms import same_code
 
 pytest.importorskip("nltk")
@@ -68,6 +68,20 @@ def test_short_code_joined_to_a_word(dictionary):
     assert score(alarm, "MG SPORTS", "AMALGAM")[0] == 0
 
 
+def test_every_alarm_catches_its_planted_conflict_and_says_why(dictionary):
+    pytest.importorskip("pypinyin")
+    alarms = filing_alarms(dictionary)
+    assert {a.name for a in alarms} == set(PLANTS)
+    whys = {}
+    for alarm in alarms:
+        assert score(alarm, *PLANTS[alarm.name])[0] > 0.4
+        whys[alarm.name] = alarm.why(*PLANTS[alarm.name])
+    assert whys["meaning: dictionary"] == "elephant: ELEPHANT = HAATHI"
+    assert "BULL and COW" in whys["meaning: same pattern"]
+    assert whys["short code: joined"] == "MG"
+    assert whys["sound: Chinese"] == "ousilang"
+
+
 def test_chinese_read_aloud():
     pytest.importorskip("pypinyin")
     assert score(Pinyin("sound: Chinese"), "欧司朗", "aosilang")[0] > 0.8
@@ -95,11 +109,11 @@ def test_same_goods_keeps_only_the_same_class(tmp_path, monkeypatch):
     lines(tmp_path / "corpus/background/clients-open.jsonl", [dict(id="w", brand="Tata", classes=[]), dict(id="v", brand="Tata", classes=[])])
     lines(tmp_path / "week/marks.jsonl", [dict(id=1, classes=["12"]), dict(id=2, classes=["30"])])
     lines(tmp_path / "classes.jsonl", [dict(id="w", classes=[12])])
-    table(tmp_path / "loose/pairs.csv", "pair_id,alarm,tripped,score", "ca,sound: shared word,1,1.1", "cb,sound: shared word,1,1.2", "ca,meaning,1,1.3", "cd,sound: shared word,1,1.4")
+    table(tmp_path / "loose/pairs.csv", "pair_id,alarm,tripped,score", "ca,sound: shared word,1,1.1", "cb,sound: shared word,1,1.2", "ca,meaning,1,1.3", "cd,sound: shared word,1,1.4", "cb,sound: shared word,na,")
     table(tmp_path / "loose/week.csv", "client_id,application_id,alarm,score", "w,1,sound: shared word,1.1", "w,2,sound: shared word,1.2", "v,1,sound: shared word,1.3", "v,2,sound: shared word,1.3")
     monkeypatch.setattr(sys, "argv", ["same_goods", str(tmp_path / "loose"), str(tmp_path / "out"), "--corpus", str(tmp_path / "corpus"),
                                       "--week", str(tmp_path / "week"), "--classes", str(tmp_path / "classes.jsonl")])
     same_goods.main()
     read = lambda name: list(csv.reader(open(tmp_path / "out" / name)))[1:]
-    assert read("pairs.csv") == [["ca", "same goods, sound: shared word", "1", "1.1"], ["cb", "same goods, sound: shared word", "0", "1.2"], ["cd", "same goods, sound: shared word", "1", "1.4"]]
+    assert read("pairs.csv") == [["ca", "same goods, sound: shared word", "1", "1.1"], ["cb", "same goods, sound: shared word", "0", "1.2"], ["cd", "same goods, sound: shared word", "1", "1.4"], ["cb", "same goods, sound: shared word", "na", ""]]
     assert read("week.csv") == [["w", "1", "same goods, sound: shared word", "1.1"], ["v", "1", "same goods, sound: shared word", "1.3"]]

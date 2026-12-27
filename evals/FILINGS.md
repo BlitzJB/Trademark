@@ -28,6 +28,8 @@ No case was found to be without merit, so nothing is exempted.
 
 ## Running it
 
+Needs `nltk`, `pypinyin` and the WordNet data (`python -m nltk.downloader wordnet`).
+
     python -m evals.build_dictionary foreign-words.tsv              # once; a ready copy is in eval/filing-reasons/
     python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --calibrate --budgets 1,0.2 1,0.5 1,25
     python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --corpus DIR --week SUITE --out OUT --budgets 1,0.2 1,0.5 1,25
@@ -43,14 +45,14 @@ other same-goods alarms at 8; the pictured name at strictness 0.5. Use a DIR of 
 | Step | Caught, first records | Caught, corrected records | Trips per famous brand a week |
 |---|---|---|---|
 | First full run, before the filings were read | 707 (95.4%) | 720 (97.2%), counted more loosely | 28.7 |
-| With round 1 fixes to the name and logo alarms | 711 (96.0%) | 719 (97.0%) | 29.9 |
-| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 30.9 |
-| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 31.7 |
-| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 31.8 |
-| + looser translation cut-off, same or unknown goods only | 721 (97.3%) | 730 (98.5%) | 37.4 |
-| + looser shared-word cut-offs, same or unknown goods only | 725 (97.8%) | 734 (99.1%) | 38.7 |
-| + looser small-letter lookalikes, same or unknown goods only | 726 (98.0%) | 734 (99.1%) | 39.4 |
-| + looser trained name model, same or unknown goods only | 727 (98.1%) | 734 (99.1%) | 40.1 |
+| With the name and logo alarms' review fixes | 711 (96.0%) | 719 (97.0%) | 30.6 |
+| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 31.6 |
+| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 32.3 |
+| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 32.4 |
+| + looser translation cut-off, same or unknown goods only | 721 (97.3%) | 730 (98.5%) | 38.0 |
+| + looser shared-word cut-offs, same or unknown goods only | 725 (97.8%) | 734 (99.1%) | 39.3 |
+| + looser small-letter lookalikes, same or unknown goods only | 726 (98.0%) | 734 (99.1%) | 40.0 |
+| + looser trained name model, same or unknown goods only | 727 (98.1%) | 734 (99.1%) | 40.8 |
 
 All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 130 of 253.
 
@@ -62,16 +64,18 @@ reported 738 while counting such catches and using a hand-written list of same-g
 1894 GORBATSCHOW. All need a real picture from the filing.
 
 **Load** depends on the client's goods being recorded. Before ten of the 100 brands had classes, those ten averaged 229 trips a week,
-because an unknown class counts as the same goods; with classes they average 56, and all 100 average 40 (median 34). Record classes
+because an unknown class counts as the same goods; with classes they average 57, and all 100 average 41 (median 34). Record classes
 when a client joins. Typical clients trip less: 300 applicants picked at random from an earlier journal, with their own classes,
-average 22 trips (median 20, one in ten above 38) on typed names alone. The marks added by the corrected records are not in these figures.
+average 22 trips (median 20, one in ten above 38) on typed names alone, measured before `Indian scripts` was loosened.
+With the 24 client marks from the corrected records added, the 100 brands average 41.5. The 16 clients those marks belong to get 54 each
+for them alone.
 
-Cleared by a court, and tripping nothing (not counted above):
+Claims cleared by a court (not counted above):
 
 - 0395 GARNIER / PALETTE and 1339 KUBER / CHAKOR are claims about pack colours. The names have nothing in common, the source prints no
   pack from the filing, and both courts found the packs different. Only pictures of both packs could show whether an alarm trips.
-- 2460 AROKYA / PATANJALI AAROGYA is the same word respelt, on dairy and on biscuits. `Indian scripts` scores 0.996 of its cut-off.
-  At 0.5 false trips a week instead of 0.2 it trips, for 0.5 trips a client; that change is the name alarms' to make.
+- 2460 AROKYA / PATANJALI AAROGYA is the same word respelt, on dairy and on biscuits. It tripped nothing until the name alarms gave
+  `Indian scripts` 0.5 false trips a week instead of 0.2, which costs 0.7 trips a client. It trips now.
 
 Outside check, translation pairs written by the review thread and used only for measuring: at the same-goods cut-off the dictionary now
 finds 16 of 18 pairs between two Indian languages (13 before), 50 of 63 from an Indian or other word in Latin letters to English (49),

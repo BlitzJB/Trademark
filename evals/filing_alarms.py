@@ -12,6 +12,7 @@ import re
 import sys
 from collections import Counter
 from functools import lru_cache
+from itertools import product
 
 import numpy as np
 
@@ -185,6 +186,21 @@ class Translated(NameMatcher):
                 row[i] = 0.35 * top + 0.65 * covered
         return out
 
+    def why(self, client, application):
+        """The ideas both names hold, such as "fish: FISH = MACHLI"."""
+        found = []
+        for ours in normalise(client).split():
+            for theirs in normalise(application).split():
+                ideas = {}
+                for (same, foreign), (their_same, their_foreign) in product(self._words(ours), self._words(theirs)):
+                    for a, b in ((same, their_foreign), (foreign, their_same), (foreign, their_foreign)):
+                        for idea in a.keys() & b.keys():
+                            ideas[idea] = max(ideas.get(idea, 0), a[idea] * b[idea] * (0.4 + 0.6 * self.rarity.get(idea, 1)))
+                if ideas:
+                    best = max(ideas, key=ideas.get)
+                    found.append((ideas[best], f"{best}: {ours.upper()} = {theirs.upper()}"))
+        return "; ".join(text for _, text in sorted(found, reverse=True)[:3])
+
 
 # -- the same pattern of ideas --------------------------------------------------------------------------
 
@@ -238,6 +254,10 @@ class SamePattern(NameMatcher):
             row[:] = np.where(changed > 0, strength ** (1 / len(words)), 0)
         return out
 
+    def why(self, client, application):
+        shared = ((a, b, kinds(a) & kinds(b)) for a, b in zip(self._words(client), self._words(application)))
+        return "; ".join(f"{a.upper()} and {b.upper()} are both {max(k, key=lambda h: h.min_depth()).lemma_names()[0].replace('_', ' ')}" for a, b, k in shared if k)
+
 
 # -- a short code joined to another word -----------------------------------------------------------------
 
@@ -272,6 +292,10 @@ class JoinedCode(NameMatcher):
                     row[i] = max(row[i], strength * (0.5 + 0.5 * rare))
         return out
 
+    def why(self, client, application):
+        words = normalise(application).split()
+        return "; ".join(code.upper() for code in normalise(client).split() if any(w != code and (w.startswith(code) or w.endswith(code)) for w in words))
+
 
 # -- Chinese names in Latin letters ------------------------------------------------------------------------
 
@@ -304,6 +328,9 @@ class Pinyin(NameMatcher):
                 row[chinese] = cdist([compact(name)], [self.right[j][0] for j in chinese], scorer=fuzz.ratio, dtype=np.float32)[0]
         return out / 100
 
+    def why(self, client, application):
+        return "; ".join(filter(None, (self._said(client), self._said(application))))
+
 
 def filing_alarms(dictionary):
     return [Translated("meaning: dictionary", dictionary), SamePattern("meaning: same pattern"),
@@ -313,15 +340,17 @@ def filing_alarms(dictionary):
 FLOOR = {"meaning: dictionary": 0.3, "meaning: same pattern": 0.5, "short code: joined": 0.6, "sound: Chinese": 0.8}
 
 
+# One conflict each alarm must catch in every run (see run_alarms).
+PLANTS = {"meaning: dictionary": ("ELEPHANT", "HAATHI"), "meaning: same pattern": ("RED BULL", "PINKCOW"),
+          "short code: joined": ("MG SPORTS", "BOTINASMG"), "sound: Chinese": ("欧司朗", "OUSILANG")}
+
+
 def main():
     from . import run_alarms
     at = sys.argv.index("--dictionary")
     path = sys.argv[at + 1]
     del sys.argv[at:at + 2]
-    run_alarms.all_alarms = lambda models: filing_alarms(Dictionary(path))
-    run_alarms.embed_missing = lambda *a: None
-    run_alarms.FLOOR = {**run_alarms.FLOOR, **FLOOR}
-    run_alarms.main()
+    run_alarms.main(build=lambda models: filing_alarms(Dictionary(path)), plants=PLANTS, floors=FLOOR)
 
 
 if __name__ == "__main__":
