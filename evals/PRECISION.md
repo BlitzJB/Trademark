@@ -5,6 +5,7 @@
 | Open corpus, journal 2292, 100 famous brands | Before | After |
 |---|---|---|
 | Flags per client a week | 48.4 | 32.0 |
+| The same, with filings of one mark joined | not measured | 30.0 |
 | Middle client | 43 | 30 |
 | Clients with typed names only | 37.5 | 23.8 |
 | Real conflicts caught, first records | 726 of 741 | 726 of 741 |
@@ -30,6 +31,10 @@ These always pass alone: a copied picture, the same name read in both logos, the
 **Well-known clients.** A client whose record says `"well_known": true` skips the goods rule, because such a mark can object on any goods.
 None of the 100 brands is marked so in the figures above. With all of them marked, the filter leaves 43.2 flags a client a week.
 
+**One line for one mark.** `items.tsv` joins filings of the same mark (same typed name, or same names read in the logo), which leaves 30.0 lines
+a client a week and hides nothing. Lines with more kinds of alarm come first: the 9% with five or more hold 39 of the 63 lines known
+to be true, and the 63% with one kind or none hold 3.
+
 **A second week.** On the 2,278 typed names of journal 2291, which had no part in the rules, the filter removes 31% of the flags. On the
 typed names of 2292 it removes 32%. Name and filing alarms only; the logos of 2291 were not read.
 
@@ -53,6 +58,13 @@ them across classes, and the review thread's 222 real and 293 invented pairs. Na
 - Dropping flags that rest on one name alarm on related goods. That loses real conflicts, GUARANÁ JESUS / GZUS among them.
 - Asking for two families of alarm, not two kinds, on unrelated goods. It loses VARA / AVARA.
 
+- A trained score over all name alarms, near misses included, learned on the open conflicts and tested on the outside ones. It looked at the
+  1,798 remaining flags that rest on spelling, sound or look. Dropping the weakest 395 (4 a client a week) loses OLD MONK / TOLD MOM and
+  CHATORI / CHIKU. The step below that already loses the open case MANKIND / KINDPAN. So these alarms' own scores can't take out many
+  more false flags without losing real ones. The next gain needs other evidence: what the goods are, who applied, or an agent's look.
+- Reading the goods text of class 35 (retail) filings, to see what is sold. About 2 flags a client a week rest only on a tie to class 35, but
+  the test conflicts have too little goods text to show whether a real one would be lost.
+
 ## Limits
 
 - The rules came from reading flags of one week, for these 100 brands. Smaller clients were not measured.
@@ -66,7 +78,7 @@ them across classes, and the review thread's 222 real and 293 invented pairs. Na
 - Two of 106 built test packs with a copied symbol trip only "logo: picture idea in words", which therefore also passes alone.
 - The list of common words was written by hand and has few Indian words.
 
-    python -m evals.flag_filter RESULTS OUT --corpus DIR --week SUITE_DIR --classes FILE... --clients FILE...
+    python -m evals.flag_filter RESULTS OUT --corpus DIR --week SUITE_DIR --classes FILE... --clients FILE... --readings FILE...
 
 Class lists: UK Intellectual Property Office, Trade mark cross search list, public sector information under the Open Government Licence
 v3.0; USPTO coordinated classes. Links are in `alarm_data/related_classes.json`.

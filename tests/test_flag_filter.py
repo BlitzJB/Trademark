@@ -118,9 +118,18 @@ def test_files(tmp_path, monkeypatch, capsys):
     pictures.joinpath("week.csv").write_text("client_id,application_id,alarm,score\nk2,y,logo: typed names,0.3\n")
     monkeypatch.setattr(sys, "argv", ["flag_filter", *map(str, (tmp_path / "in", tmp_path / "out", "--corpus", tmp_path / "c", "--week", tmp_path / "w"))])
     flag_filter.main()
-    assert "2 flags, 1 left" in capsys.readouterr().out
+    assert "2 flags, 1 left in 1 items" in capsys.readouterr().out
     rows = lambda p: list(csv.DictReader(open(tmp_path / "out" / p, encoding="utf-8")))
     assert [(r["pair_id"], r["tripped"]) for r in rows("names/pairs.csv")] == [("far", "0"), ("near", "1"), ("near", "na")]
     assert [r["application_id"] for r in rows("names/week.csv")] == ["y"]
     assert len(rows("logos/week.csv")) == 1
+    assert (tmp_path / "out/items.tsv").read_text().splitlines()[1:] == ["K\ty\t2"]
     assert "K\tx\tunrelated goods\tsound: English" in (tmp_path / "out/dropped.tsv").read_text()
+
+
+def test_filings_of_one_mark_are_one_item():
+    key = flag_filter.same_mark
+    read = {"1": {"names": ["ENRZO", "Powering Progress"]}, "2": {"names": ["powering progress", "Enrzo"]}, "3": {"names": []}}
+    assert key({"id": "1", "text": None}, read) == key({"id": "2", "text": None}, read)
+    assert key({"id": "3", "text": None}, read) != key({"id": "4", "text": None}, read)
+    assert key({"id": "5", "text": "Pole-Volt"}, read) == key({"id": "6", "text": "POLEVOLT"}, read) != key({"id": "7", "text": "VOLT"}, read)

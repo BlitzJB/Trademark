@@ -1,10 +1,15 @@
 """Drop flags that nothing but a chance likeness supports. Runs once, after every alarm and evals.same_goods.
 
     python -m evals.flag_filter RESULTS OUT --corpus DIR --week SUITE_DIR --classes FILE... [--clients FILE...] [--part open]
+        [--readings FILE...]
 
 RESULTS holds one folder an alarm thread, each with pairs.csv and week.csv. OUT gets the same folders, where a dropped trip has
 tripped = 0 in pairs.csv and no row in week.csv, and dropped.tsv, which gives the rule behind every flag that is gone. No alarm and
 no cut-off changes. A flag is one client and one application, with all the trips between any of their marks and names.
+
+items.tsv lists what is left of the week for whoever checks it, one line for one client and one mark. The same mark filed several times
+(same typed name, or same names read in the logo) is one line with all its application numbers, so nothing is hidden. Lines with
+the most kinds of alarm come first, as most true flags are there.
 
 Five rules. They come from reading 4,292 trips one by one (eval/triage/precision-per-alarm in the project files), and each was
 kept only because it lost no real conflict, on the open corpus or on fresh ones (see evals/PRECISION.md).
@@ -111,6 +116,12 @@ def stands_alone(trip):
     return alarm in ENOUGH_ALONE or alarm == "short code" and float(trip["score"] or 0) > SAME_CODE
 
 
+def same_mark(mark, readings):
+    """A key that two filings of one mark share. A picture nobody could read is a mark of its own."""
+    names = [mark["text"]] if mark.get("text") else (readings.get(str(mark["id"])) or {}).get("names") or []
+    return frozenset("".join(words(n)) for n in names) - {""} or str(mark["id"])
+
+
 def judge(trips, ours, theirs, well_known=False):
     """(trips that count, "") or ([], the rule that drops the flag). ours, theirs: sets of goods classes."""
     same_class = not ours or not theirs or bool(ours & theirs)
@@ -140,6 +151,7 @@ def main():
         parser.add_argument(name, type=Path, required=True)
     parser.add_argument("--classes", type=Path, nargs="*", default=[], help='files of {"id", "classes"}, which win over the marks\' own')
     parser.add_argument("--clients", type=Path, nargs="*", help="client marks judged in the week; the corpus's own if left out")
+    parser.add_argument("--readings", type=Path, nargs="*", default=[], help="names read in the logos, to join filings of one mark")
     args = parser.parse_args()
     if args.out.resolve() == args.results.resolve():
         parser.error("OUT must be another folder: the alarms' own results are kept")
@@ -191,9 +203,21 @@ def main():
         out = csv.writer(f, delimiter="\t")
         out.writerow(["client", "application", "rule", "alarms"])          # "pair" and the pair's id for a corpus pair
         out.writerows(dropped)
+    readings = {str(m["id"]): m for path in args.readings for m in read(path)}
+    mark_of = {str(m["id"]): same_mark(m, readings) for m in read(args.week / "marks.jsonl")}
+    items, gone = defaultdict(list), {tuple(d[:2]) for d in dropped}
+    for key in trips:
+        if key[0] != "pair" and key not in gone:
+            items[key[0], mark_of[key[1]]].append(key)
+    lines = [(client, " ".join(app for _, app in keys), len(kinds(t for k in keys for t in trips[k] if id(t) in kept)))
+             for (client, _), keys in items.items()]
+    with open(args.out / "items.tsv", "w", encoding="utf-8", newline="") as f:
+        out = csv.writer(f, delimiter="\t")
+        out.writerow(["client", "applications", "kinds of alarm"])
+        out.writerows(sorted(lines, key=lambda line: (line[0], -line[2])))
     in_week = [d for d in dropped if d[0] != "pair"]
     flags = sum(key[0] != "pair" for key in trips)
-    print(f"week: {flags} flags, {flags - len(in_week)} left; corpus pairs dropped: {len(dropped) - len(in_week)}")
+    print(f"week: {flags} flags, {flags - len(in_week)} left in {len(items)} items; corpus pairs dropped: {len(dropped) - len(in_week)}")
     print(dict(Counter(d[2] for d in in_week)))
 
 
