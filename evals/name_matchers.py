@@ -10,6 +10,7 @@ lettering, and shared words. learned_matcher.py holds the one trained on conflic
 """
 import json
 import re
+import unicodedata
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -417,12 +418,24 @@ def _embedded_names(folder):
 class Indic(NameMatcher):
     """The matcher across Indian scripts and translations, from indic_matching (its own pull request)."""
 
+    @staticmethod
+    def _whole(name):
+        """The name without vowel signs and joiners that follow no letter, and other marks the matcher cannot read."""
+        kept = ""
+        for c in name.replace("\u0950", "ओम").replace("\u0bd0", "ஓம்"):
+            if "\u0900" <= c <= "\u0d7f" and unicodedata.category(c)[0] in "CPSN":
+                c = str(unicodedata.digit(c, " "))
+            sign = "\u0900" <= c <= "\u0d7f" and unicodedata.category(c)[0] == "M" or c in "\u200c\u200d"
+            if not sign or kept and "\u0900" <= kept[-1] <= "\u0d7f":
+                kept += c
+        return kept
+
     def fit(self, names):
         from indic_matching import IndicNameMatcher
-        self.matcher = IndicNameMatcher().fit(names)
+        self.matcher = IndicNameMatcher().fit([self._whole(n) for n in names])
 
     def compare(self, names):
-        return self.matcher.scores(names)
+        return self.matcher.scores([self._whole(n) for n in names])
 
 
 # -- the list -------------------------------------------------------------------------

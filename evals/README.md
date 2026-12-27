@@ -64,4 +64,6 @@ main word, initials and numbers, Indian scripts and meaning. `run_alarms.py` run
 trained matchers as a safety net, on the failure corpus and on a real journal week. Each alarm has
 its own cut-off, set by a budget of false trips on past journal names, and one trip is enough to
 send a pair on. Its header explains the cut-offs and the files it needs.
+A run also writes which marks it could not judge, and ends with an error if a picture was never read.
+The cut-offs that ship, and the past journal names they were set on, are in `alarm_data/`.
 `indian_words.txt` is a hand-made list that no speaker of the languages has checked.
