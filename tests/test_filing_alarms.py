@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from evals import same_goods
+from evals.build_dictionary import plain
 from evals.filing_alarms import PLANTS, Dictionary, JoinedCode, Pinyin, SamePattern, Translated, filing_alarms
 from evals.filing_picture_alarms import same_code
 
@@ -55,6 +56,18 @@ def test_translations(dictionary, client, application):
 
 def test_a_name_does_not_translate_to_itself_in_english(dictionary):
     assert score(Translated("meaning: dictionary", dictionary), "STEED", "HORSE")[0] == 0
+
+
+def test_loose_matches_count_for_less(tmp_path):
+    path = tmp_path / "words.tsv"
+    path.write_text("Portuguese\tcorcel\tsteed\nPortuguese\tbotinas\tboots\nPortuguese\trara\ta|b|c|d|e|sword\nPortuguese\tespada\tsword\n", encoding="utf-8")
+    alarm = Translated("meaning: dictionary", Dictionary(path))
+    assert score(alarm, "CORCELBOTINAS", "STEED BOOTS")[0] > score(alarm, "CORCELBOTINAS", "STEED RUST")[0] / 0.6
+    assert score(alarm, "SWORD", "ESPADA")[0] > score(alarm, "SWORD", "RARA")[0] > 0
+
+
+def test_joined_consonants_are_kept():
+    assert plain("सूर्य") == "सूर्य" and plain("prabhāt") == "prabhat"
 
 
 def test_same_pattern():

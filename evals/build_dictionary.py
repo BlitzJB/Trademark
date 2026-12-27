@@ -23,8 +23,8 @@ NOT_A_MEANING = {"male given name", "female given name", "surname", "unisex give
 
 
 def plain(text):
-    """Lower case, no accents: prabhāt is prabhat."""
-    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).lower()
+    """Lower case, no accents: prabhāt is prabhat. Indian scripts keep their signs: one of them joins consonants, as in सूर्य."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c) or "\u0900" <= c <= "\u0d7f").lower()
 
 
 def meanings(entry):

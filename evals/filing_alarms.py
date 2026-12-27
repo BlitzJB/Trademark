@@ -71,13 +71,17 @@ def written(word):
     return re.sub("[^bptsjckdzrgflmn]", "", word.replace("q", "k").replace("x", "k"))
 
 
+TAPER = 0.06          # what each further meaning of a word loses
+
+
 class Dictionary:
     def __init__(self, path):
         self.latin, self.said, self.urdu = {}, {}, {}
         with open(path, encoding="utf-8") as f:
             for line in f:
                 language, word, meanings = line.rstrip("\n").split("\t")
-                meanings = meanings.split("|")
+                # The first meanings are the usual ones; a word's tenth meaning says less about the name.
+                meanings = [(meaning, max(0.7, 1 - TAPER * n)) for n, meaning in enumerate(meanings.split("|"))]
                 if language not in INDIAN:
                     self.latin.setdefault(word, {}).setdefault(language, []).extend(meanings)
                     continue
@@ -135,10 +139,20 @@ class Dictionary:
     def _ideas(entries):
         out = {}
         for meanings in entries.values():
-            for meaning in meanings:
+            for meaning, weight in meanings:
                 for idea, strength in (english(meaning) or {meaning: 1.0}).items():
-                    out[idea] = max(out.get(idea, 0), strength)
+                    out[idea] = max(out.get(idea, 0), strength * weight)
         return out
+
+
+LONE_PIECE = 0.6      # what is left of a match on one piece of a longer word
+
+
+def whole(ideas, used):
+    """For each idea, whether every piece of the word it came from has a partner. COLGATE cut into COL + GATE often matches by its
+    GATE alone, and that says little; REISOLAR and KING SUN match by both pieces."""
+    missing = {ideas[k][2] for k in range(len(ideas)) if k not in used}
+    return [n not in missing for _, _, n in ideas]
 
 
 class Translated(NameMatcher):
@@ -151,24 +165,25 @@ class Translated(NameMatcher):
     @lru_cache(maxsize=None)
     def _words(self, name):
         words = [w for w in normalise(name).split() if w not in FILLER and len(w) > 2] or normalise(name).split()
-        return [idea for w in words for idea in (self.dictionary.ideas(plain(w)) or [({}, {})])]
+        found = [(n, idea) for n, w in enumerate(words) for idea in (self.dictionary.ideas(plain(w)) or [({}, {})])]
+        return [(same, foreign, n) for n, (same, foreign) in found]
 
     def fit(self, names):
         self.right = [self._words(n) for n in names]
         self.having, seen = {}, Counter()
         for i, words in enumerate(self.right):
-            for w, (same, foreign) in enumerate(words):
+            for w, (same, foreign, _) in enumerate(words):
                 for kind, ideas in enumerate((same, foreign)):
                     for idea, strength in ideas.items():
                         self.having.setdefault((idea, kind), []).append((i, w, strength))
-            seen.update({idea for same, foreign in words for idea in (*same, *foreign)})
+            seen.update({idea for same, foreign, _ in words for idea in (*same, *foreign)})
         self.rarity = {idea: np.log(len(names) / k) / np.log(len(names)) for idea, k in seen.items()}
 
     def compare(self, names):
         out = np.zeros((len(names), len(self.right)), dtype=np.float32)
         for row, name in zip(out, names):
             mine, hits = self._words(name), {}
-            for c, (same, foreign) in enumerate(mine):
+            for c, (same, foreign, _) in enumerate(mine):
                 for kind, ideas in enumerate((same, foreign)):
                     for idea, strength in ideas.items():
                         for other in ((1,) if kind == 0 else (0, 1)):
@@ -177,11 +192,14 @@ class Translated(NameMatcher):
                                 pairs = hits.setdefault(i, {})
                                 pairs[c, a] = max(pairs.get((c, a), 0), score)
             for i, pairs in hits.items():
-                used_c, used_a, total, top = set(), set(), 0, 0
+                used_c, used_a, taken = set(), set(), []
                 for (c, a), score in sorted(pairs.items(), key=lambda p: -p[1]):
                     if c not in used_c and a not in used_a:
                         used_c.add(c), used_a.add(a)
-                        total, top = total + score, max(top, score)
+                        taken.append((c, a, score))
+                whole_c, whole_a = whole(mine, used_c), whole(self.right[i], used_a)
+                scores = [score * (1 if whole_c[c] and whole_a[a] else LONE_PIECE) for c, a, score in taken]
+                total, top = sum(scores), max(scores)
                 covered = 2 * total / (len(mine) + len(self.right[i]))
                 row[i] = 0.35 * top + 0.65 * covered
         return out
@@ -192,7 +210,7 @@ class Translated(NameMatcher):
         for ours in normalise(client).split():
             for theirs in normalise(application).split():
                 ideas = {}
-                for (same, foreign), (their_same, their_foreign) in product(self._words(ours), self._words(theirs)):
+                for (same, foreign, _), (their_same, their_foreign, _) in product(self._words(ours), self._words(theirs)):
                     for a, b in ((same, their_foreign), (foreign, their_same), (foreign, their_foreign)):
                         for idea in a.keys() & b.keys():
                             ideas[idea] = max(ideas.get(idea, 0), a[idea] * b[idea] * (0.4 + 0.6 * self.rarity.get(idea, 1)))
