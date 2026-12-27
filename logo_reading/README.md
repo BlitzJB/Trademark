@@ -111,7 +111,7 @@ compare readers, not to predict matching (`score_readers.py`).
   other, so they need the picture alarms.
 - The strict alarms here (`alarm.py`) add no real conflict to the name alarms. They are
   kept because they also see `other` lines.
-- Measured with 26 of the name alarms (without the four that need the embedding model), on the
+- Measured with 28 name alarms (without the three that need the embedding model), on the
   open cases and one real week:
 
   | Names passed on | Real conflicts, of 741 | Trips a week per client |
