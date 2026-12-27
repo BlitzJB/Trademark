@@ -34,8 +34,15 @@ Translation pairs from outside the corpus, by the translation alarms alone, same
 | Indian word pairs | 55 of 82 | 53 | 58 |
 | Pairs built after the settings were fixed (9 real, 74 Indian) | 58 of 83 | 58 | 65 |
 
-**The noise falls because of the stricter dictionary; the glosses catch translations it misses.** The dictionary alone catches slightly fewer real
-disputes than today, so it is a step on the way, not a full replacement. Totals of the first two rows were seen while the alarm was
+With every alarm and the filter, on the same goods and both ways round, a reviewer found:
+
+| | Today | Dictionary alone | With glosses |
+|---|---|---|---|
+| 44 of the real disputes | 86 of 88 | 86 | 88 |
+| Indian word pairs | 116 of 164 | 113 | 121, or 136 with the reviewer's own glosses |
+
+**The noise falls because of the stricter dictionary; the glosses catch translations it misses.** Other alarms cover the real
+disputes that the dictionary alone misses, but not all the Indian words, so it is a step on the way, not a full replacement. Totals of the first two rows were seen while the alarm was
 built. The third was scored first at a same-goods cut-off of 0.55 (65 with glosses) and again at today's 0.50.
 
 **The same-goods cut-off, 0.50,** was chosen on the open cases. REISOLAR / KING SUN (0.547) and VOE VIAGENS / FLY VISTOS (about 0.53) need it when
@@ -77,7 +84,7 @@ translation alarms as one kind of evidence.
   shows who the clients are. `--list-missing` puts them in a file of their own, `client-names.txt`. Don't send it to an outside provider;
   write those glosses at intake, as lines of name TAB gloss.
 - Known losses against today: PATTHAR / KAL on the same goods; TREE / MARA and LAMP LIGHT / DEEPAK JYOT on unrelated goods.
-- The version of the instructions that asks the model to repeat each name has not been run. The test glosses came without the name.
+- The test glosses came from instructions that did not ask for the name back. In review, Claude Haiku repeated all 292 names correctly.
 - No speaker of the Indian languages has checked the glosses.
 - Names of famous brands cause many of the flags that remain: TATA means "goodbye", and nobody reads it so. Recording at intake
   what a client's name means to its buyers would fix this.
