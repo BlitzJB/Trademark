@@ -1,8 +1,10 @@
 // Reads and checks what a reader answered. Code decides whether an answer counts; the model never does.
+// Every problem is worded so that it can be sent back to the reader.
 
 export const OUTCOMES = ['conflict', 'possible_conflict', 'set_aside'];
 export const REASONS = ['misread', 'ordinary_word', 'distant_goods'];
 const TEXTS = ['client_reads', 'application_reads', 'shared_feature', 'goods', 'for_client', 'against', 'note'];
+const NO_JSON = 'There was no JSON object I could read.';
 
 function lastJson(text) {
   const fenced = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].map((m) => m[1]);
@@ -19,10 +21,34 @@ function lastJson(text) {
   return undefined;
 }
 
-/** @returns {{answer?: object, problems: string[]}} problems are worded so they can be sent back to the reader. */
-export function checkAnswer(text, { goodsKnown }) {
+/** Answer of a picker: {picks, leftOut} as Maps of entry number to reason. */
+export function checkPicks(text, entries) {
   const a = lastJson(text);
-  if (!a) return { problems: ['There was no JSON object I could read.'] };
+  if (!a) return { problems: [NO_JSON] };
+  if (![a.picks, a.left_out].every(Array.isArray)) return { problems: ['"picks" and "left_out" must both be lists.'] };
+  const problems = [];
+  const seen = new Set();
+  const read = (list) =>
+    new Map(
+      list.map((x) => {
+        const n = Number(x?.entry);
+        if (!entries.includes(n)) problems.push(`Entry ${x?.entry} is not in the list.`);
+        else if (seen.has(n)) problems.push(`Entry ${n} appears twice.`);
+        else if (typeof x.why !== 'string' || !x.why.trim()) problems.push(`Entry ${n} has no reason.`);
+        seen.add(n);
+        return [n, x?.why];
+      }),
+    );
+  const answer = { picks: read(a.picks), leftOut: read(a.left_out) };
+  const missing = entries.filter((n) => !seen.has(n));
+  if (missing.length) problems.push(`These entries are missing: ${missing.join(', ')}.`);
+  return problems.length ? { problems } : { answer, problems };
+}
+
+/** Answer of a close reading. */
+export function checkReading(text, { goodsKnown }) {
+  const a = lastJson(text);
+  if (!a) return { problems: [NO_JSON] };
   const problems = [];
   if (!OUTCOMES.includes(a.outcome)) problems.push(`"outcome" must be one of ${OUTCOMES.join(', ')}.`);
   if (a.outcome === 'set_aside') {

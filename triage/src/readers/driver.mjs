@@ -2,7 +2,7 @@
 // A reader for another model needs the same shape: open({folder}) gives {ask(message), close()}.
 
 import { realpath } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { StopRun } from '../flow.mjs';
 
@@ -39,8 +39,7 @@ export async function driverReaders({ driverDir, model, effort }) {
           const opened = r.tools
             .filter((t) => t.name === 'Read' && t.state === 'succeeded')
             .map((t) => String(t.input?.file_path ?? ''))
-            .filter((p) => !isAbsolute(p) || relative(root, dirname(p)) === '')
-            .map((p) => basename(p));
+            .map((p) => relative(root, resolve(root, p)));
           return { text: r.text, ms: r.durationMs, opened };
         },
         close: () => session.close(),

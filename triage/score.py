@@ -1,0 +1,34 @@
+"""Score a triage run on lists from make_lists.py.
+
+    python score.py key.csv results.jsonl
+"""
+import csv
+import json
+import sys
+
+key = {(r["list"], r["entry"]): r for r in csv.DictReader(open(sys.argv[1], encoding="utf-8"))}
+runs = [json.loads(line) for line in open(sys.argv[2], encoding="utf-8")]
+entries = [(key[run["id"], str(e["entry"])], e) for run in runs for e in run["entries"]]
+passed = lambda e: e["outcome"] != "set_aside"
+
+
+def show(title, chosen):
+    if chosen:
+        print(f"{title}: {sum(passed(e) for _, e in chosen)} of {len(chosen)} passed on")
+
+
+print(f"{len(runs)} lists, {len(entries)} entries")
+hidden = [x for x in entries if x[0]["group"] == "hidden conflict"]
+week = [x for x in entries if x[0]["group"] != "hidden conflict"]
+show("hidden conflicts", hidden)
+for who in ("first", "second"):
+    print(f"  picked by the {who} agent: {sum(who in e['pickedBy'] for _, e in hidden)}")
+show("journal week, all", week)
+show("journal week, labelled clear", [x for x in week if x[0]["label"] == "2"])
+show("journal week, labelled arguable", [x for x in week if x[0]["label"] == "1"])
+show("journal week, labelled noise", [x for x in week if x[0]["label"] == "0"])
+print(f"not checked: {sum(not e['checked'] for _, e in entries)}; read closely: {sum(bool(e.get('reading')) for _, e in entries)}")
+for k, e in entries:
+    if not passed(e) and (k["group"] == "hidden conflict" or k["label"] in ("1", "2")):
+        why = (e["reading"] or {}).get("answer", {}).get("note") if e.get("reading") else e["leftOut"]
+        print(f"MISSED {k['brand']} / {k['source_id']} ({k['list']} entry {k['entry']}, {k['alarms']} alarms): {why}")

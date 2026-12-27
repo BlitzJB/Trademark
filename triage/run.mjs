@@ -1,27 +1,27 @@
 #!/usr/bin/env node
-// node run.mjs --cases cases.jsonl --out DIR --driver PATH/TO/claude-code-driver [options]
+// node run.mjs --lists lists.jsonl --out DIR --driver PATH/TO/claude-code-driver [options]
 
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { loadCases } from './src/cases.mjs';
-import { StopRun, triage } from './src/flow.mjs';
+import { loadLists } from './src/lists.mjs';
+import { StopRun, triageList } from './src/flow.mjs';
 import { driverReaders } from './src/readers/driver.mjs';
 
 const { values: o } = parseArgs({
   options: {
-    cases: { type: 'string' },
+    lists: { type: 'string' },
     out: { type: 'string' },
     driver: { type: 'string' },
     model: { type: 'string', default: 'claude-opus-5-5' },
     effort: { type: 'string', default: 'high' },
-    limit: { type: 'string', default: '1000000' }, // pairs to do in this run
-    parallel: { type: 'string', default: '2' }, // pairs at once; each has two readers
+    limit: { type: 'string', default: '1000000' }, // lists to do in this run
+    parallel: { type: 'string', default: '3' }, // sessions at once
     'max-session-pct': { type: 'string', default: '50' }, // stop when the plan is this full
     'max-week-pct': { type: 'string', default: '50' },
   },
 });
-for (const k of ['cases', 'out', 'driver']) if (!o[k]) throw new Error(`--${k} is needed`);
+for (const k of ['lists', 'out', 'driver']) if (!o[k]) throw new Error(`--${k} is needed`);
 const num = (k) => {
   const n = Number(o[k]);
   if (!Number.isFinite(n) || n <= 0) throw new Error(`--${k} must be a positive number`);
@@ -39,7 +39,7 @@ const done = new Set(
     .filter(Boolean)
     .map((l) => JSON.parse(l).id),
 );
-const todo = (await loadCases(o.cases)).filter((c) => !done.has(c.id)).slice(0, limit);
+const todo = (await loadLists(o.lists)).filter((c) => !done.has(c.id)).slice(0, limit);
 const readers = await driverReaders({ driverDir: resolve(o.driver), model: o.model, effort: o.effort });
 
 async function checkPlan() {
@@ -53,17 +53,12 @@ async function checkPlan() {
 try {
   while (todo.length) {
     await checkPlan();
-    const batch = todo.splice(0, parallel);
-    const results = await Promise.allSettled(batch.map((c) => triage(c, { workDir, openReader: readers.openReader })));
-    for (const r of results) {
-      if (r.status === 'rejected') continue;
-      const line = { ...r.value, model: o.model, effort: o.effort };
-      await appendFile(resultsFile, JSON.stringify(line) + '\n');
-      done.add(line.id);
-      console.log(`${line.id}: ${line.outcome} (${line.rule})`);
-    }
-    const failed = results.find((r) => r.status === 'rejected');
-    if (failed) throw failed.reason;
+    const list = todo.shift();
+    const result = await triageList(list, { workDir, openReader: readers.openReader, width: parallel });
+    await appendFile(resultsFile, JSON.stringify({ ...result, model: o.model, effort: o.effort }) + '\n');
+    done.add(list.id);
+    const up = result.entries.filter((e) => e.outcome !== 'set_aside');
+    console.log(`${list.id}: ${up.length} of ${result.entries.length} passed on, ${up.filter((e) => !e.checked).length} of them not checked`);
   }
   await checkPlan();
 } catch (e) {
