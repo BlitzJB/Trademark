@@ -3,7 +3,7 @@
 Takes everything the alarms flagged for one client in a week and picks out what is really a conflict.
 
 1. Two agents go through the whole list separately. The second gets it backwards and is not told what the alarms noticed.
-2. Everything either one picked, and everything with three or more alarms, gets a close reading of its own.
+2. Everything either one picked, and everything with three or more alarms, gets a close reading, all in one session (12 at most).
 3. An entry is set aside only if neither agent picked it, or one did and the close reading found nothing in it. A failure is passed on as not checked.
 
 This is a prototype for trying out the prompts. The readers are Claude Code sessions started by

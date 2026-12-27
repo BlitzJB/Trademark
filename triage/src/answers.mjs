@@ -45,10 +45,28 @@ export function checkPicks(text, entries) {
   return problems.length ? { problems } : { answer, problems };
 }
 
-/** Answer of a close reading. */
-export function checkReading(text, { goodsKnown }) {
+/** Answer of a close reading: a Map of entry number to its reading. `goodsKnown` is a Map of every entry asked about. */
+export function checkReadings(text, goodsKnown) {
   const a = lastJson(text);
   if (!a) return { problems: [NO_JSON] };
+  if (!Array.isArray(a.readings)) return { problems: ['"readings" must be a list.'] };
+  const problems = [];
+  const answer = new Map();
+  for (const r of a.readings) {
+    const n = Number(r?.entry);
+    if (!goodsKnown.has(n)) problems.push(`Entry ${r?.entry} was not asked about.`);
+    else if (answer.has(n)) problems.push(`Entry ${n} appears twice.`);
+    else {
+      problems.push(...readingProblems(r, goodsKnown.get(n)).map((p) => `Entry ${n}: ${p}`));
+      answer.set(n, r);
+    }
+  }
+  const missing = [...goodsKnown.keys()].filter((n) => !answer.has(n));
+  if (missing.length) problems.push(`These entries are missing: ${missing.join(', ')}.`);
+  return problems.length ? { problems } : { answer, problems };
+}
+
+function readingProblems(a, goodsKnown) {
   const problems = [];
   if (!OUTCOMES.includes(a.outcome)) problems.push(`"outcome" must be one of ${OUTCOMES.join(', ')}.`);
   if (a.outcome === 'set_aside') {
@@ -59,5 +77,5 @@ export function checkReading(text, { goodsKnown }) {
   for (const k of TEXTS) if (typeof a[k] !== 'string' || !a[k].trim()) problems.push(`"${k}" is missing or empty.`);
   if (!Array.isArray(a.missing)) problems.push('"missing" must be a list.');
   if (typeof a.recognised !== 'boolean') problems.push('"recognised" must be true or false.');
-  return problems.length ? { problems } : { answer: a, problems };
+  return problems;
 }

@@ -1,12 +1,15 @@
-// One client's list: two agents pick separately, then everything either one picked is read closely.
+// One client's list: two agents pick separately, then a third reads closely what either one picked.
 // This file knows nothing about which model answers. `openReader` supplies that (see readers/).
 
 import { join } from 'node:path';
-import { checkPicks, checkReading } from './answers.mjs';
+import { checkPicks, checkReadings } from './answers.mjs';
 import { closeFolder, pickFolder, promptFor } from './lists.mjs';
 
 /** From this many alarms on, an entry is read closely even if nobody picked it. */
 export const CLOSE_ALARMS = 3;
+
+/** Entries one session reads closely. */
+export const CLOSE_BATCH = 12;
 
 /** The run has to stop (plan limit, sign-in, setup). The list is left undone, not judged. */
 export class StopRun extends Error {}
@@ -78,16 +81,19 @@ export async function triageList(list, ctx) {
   const picked = (p, n) => !p.answer || p.answer.picks.has(n); // a picker that failed has cleared nothing
   const votes = (n) => pickers.filter((p) => picked(p, n)).length;
   const close = list.entries.filter((e) => votes(e.entry) > 0 || e.alarms.length >= CLOSE_ALARMS || !(e.name || e.picture));
+  const batches = Array.from({ length: Math.ceil(close.length / CLOSE_BATCH) }, (_, i) => close.slice(i * CLOSE_BATCH, (i + 1) * CLOSE_BATCH));
+  const closeReads = await pool([...batches.entries()], ctx.width, async ([i, entries]) => {
+    const folder = join(ctx.workDir, list.id, `close-${i + 1}`);
+    const { mustOpen, goodsKnown } = await closeFolder(folder, list, entries);
+    return { entries, ...(await ask(ctx, folder, 'close', mustOpen, (text) => checkReadings(text, goodsKnown))) };
+  });
   const readings = new Map(
-    await pool(close, ctx.width, async (e) => {
-      const folder = join(ctx.workDir, list.id, `close-${e.entry}`);
-      const { mustOpen, goodsKnown } = await closeFolder(folder, list, e);
-      return [e.entry, await ask(ctx, folder, 'close', mustOpen, (text) => checkReading(text, { goodsKnown }))];
-    }),
+    closeReads.flatMap(({ entries, answer, failure }) => entries.map((e) => [e.entry, answer ? { answer: answer.get(e.entry) } : { failure }])),
   );
   return {
     id: list.id,
     pickers: pickers.map(({ answer, ...rest }) => ({ ...rest, picks: answer && Object.fromEntries(answer.picks) })),
+    closeReads: closeReads.map(({ answer, entries, ...rest }) => ({ ...rest, entries: entries.map((e) => e.entry) })),
     entries: list.entries.map((e) => {
       const n = e.entry;
       const reading = readings.get(n);

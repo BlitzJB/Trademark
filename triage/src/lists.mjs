@@ -65,20 +65,22 @@ export async function pickFolder(folder, list, { second }) {
   return { mustOpen: ['list.json', ...mustOpen] };
 }
 
-/** Folder for a close reading of one entry against the client's marks. */
-export async function closeFolder(folder, list, entry) {
+/** Folder for a close reading of the doubtful entries, all against the client's marks. */
+export async function closeFolder(folder, list, entries) {
   const pictures = {};
-  const marks = list.client.marks.map((m, i) => {
-    const file = m.picture && `client-${i + 1}.png`;
-    if (file) pictures[file] = m.picture;
-    return facts(m, file);
-  });
-  if (entry.picture) pictures['application.png'] = entry.picture;
-  const data = {
-    client: { ...goods(list.client), marks },
-    application: { ...facts(entry, entry.picture && 'application.png'), ...goods(entry) },
-    alarms: entry.alarms,
+  const add = (file, picture) => {
+    if (!picture) return undefined;
+    pictures[file] = picture;
+    return file;
   };
-  await fill(folder, list.base, 'case.json', data, pictures);
-  return { mustOpen: ['case.json', ...Object.keys(pictures)], goodsKnown: known(list.client) && known(entry) };
+  const marks = list.client.marks.map((m, i) => facts(m, add(`client-${i + 1}.png`, m.picture)));
+  const applications = entries.map((e) => ({
+    entry: e.entry,
+    ...facts(e, add(`logos/${e.entry}.png`, e.picture)),
+    ...goods(e),
+    alarms: e.alarms,
+  }));
+  await fill(folder, list.base, 'cases.json', { client: { ...goods(list.client), marks }, applications }, pictures);
+  const goodsKnown = new Map(entries.map((e) => [e.entry, known(list.client) && known(e)]));
+  return { mustOpen: ['cases.json', ...Object.keys(pictures)], goodsKnown };
 }
