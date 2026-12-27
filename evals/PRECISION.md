@@ -34,6 +34,21 @@ These always pass alone: a copied picture, the same name read in both logos, the
 **Well-known clients.** A client whose record says `"well_known": true` skips the goods rule, because such a mark can object on any goods.
 None of the 100 brands is marked so in the figures above. With all of them marked, the filter leaves 43.2 flags a client a week.
 
+Whom to mark can rest on the Trade Marks Registry's own list of well-known marks: 345 entries (10 February 2025), each with the court or
+registrar behind it. `python -m evals.well_known LIST.pdf CLIENTS.jsonl` prints the entries that name a client, for a person to read. It
+finds 25 of the 100 brands. In 4 of them the name is only an opponent's, an address or an entry's number. The other 21 are findings, and one more brand is
+a second mark of a listed owner that holds the listed name. Marking those 22, on the latest visual alarms:
+
+| | Flags a client a week, all 100 | The 22 listed clients |
+|---|---|---|
+| Nobody marked | 31.7 | 31.7 |
+| The 22 marked | 34.0 | 41.7 |
+
+Recall on the open cases, 726 of 741, does not change, because the filter lost none of them. What it buys shows only in the forced worst case: with
+unrelated goods on every pair of the Indian court suite, the filter loses 6 of 227 caught disputes, and 3 of those 6 belong to owners on the
+list. It hardly helps on the outside pairs (at most 2 of 97), whose owners are mostly American or Brazilian. The list is short and leaves out
+some household names, so ask each client for court findings of its own as well.
+
 **One line for one mark.** `items.tsv` joins filings of the same mark (same typed name, or same names read in the logo), which leaves 30.0 lines
 a client a week and hides nothing. Lines with more kinds of alarm come first: the 9% with five or more hold 39 of the 63 lines known
 to be true, and the 63% with one kind or none hold 3.
