@@ -8,12 +8,12 @@ reason it gives, and worked back to the alarm that should have tripped. The full
 
 | What the filing says | Cases | Why no alarm tripped | Change |
 |---|---|---|---|
-| The pack, bottle or logo was copied; the names differ | 0751 1036 1448 1794 1894 1969 1995 2105 2252 | our record had names only, or the wrong client mark | put the disputed picture or mark in the record; no alarm changed |
+| The pack, bottle or logo was copied; the names differ | 0751 1036 1448 1794† 1894† 1969 1995† 2105 2252 | our record had names only, or the wrong client mark | put the disputed picture or mark in the record; no alarm changed |
 | The application matches another mark the client owns (KIND, a Chinese name) or was typed wrongly | 1815 2151 2211 2373 | wrong mark in our record | correct the record; `sound: Chinese` for REMY MARTIN |
 | One name translates the other | 0767 0815 1299 1571* 1855 2199 2346* 2416* | no dictionary | `meaning: dictionary` |
 | The same pattern of ideas ("a color followed by a term for a bovine") | 0165 | meaning alarms look for the same idea | `meaning: same pattern` |
 | A short code joined to a word | 1400* | codes were only looked for standing alone | `short code: joined` |
-| One letter or sound apart, on the same goods | 0145* 0595* 0999* 1836 2114* | one cut-off whatever the goods | looser cut-off for the same class only (`same_goods.py`) |
+| One letter or sound apart, on the same goods | 0145* 0595* 0999* 1836 2114* | one cut-off whatever the goods | looser cut-off for the same class only, or when a class is unknown (`same_goods.py`) |
 | The logos share a drawing | 0449* 0631* 1871* | no picture, or a drawing inside a shape | the picture; name every figure in the logo; the office's picture codes |
 | The label shows what the client's name names (Hanuman) | 0612 | no such alarm | `logo: name, pictured`; the picture is still missing |
 | Other companies' logos appear in the application's picture | 0349* 2331* | too small or cut off in the archive | still open |
@@ -21,52 +21,72 @@ reason it gives, and worked back to the alarm that should have tripped. The full
 `*` The office gives the legal ground and the marks it cites, but no explanation (1571: the decision is not online). The link in the
 table is then our reading, not the office's.
 
+`†` The pictures are later product photos from a 2015 JETRO report, not from the filing. They illustrate the dispute, so these cases
+are not counted as caught on corrected records.
+
 No case was found to be without merit, so nothing is exempted.
 
 ## Running it
 
     python -m evals.build_dictionary foreign-words.tsv              # once; a ready copy is in eval/filing-reasons/
-    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --calibrate --budgets 1,0.2 1,0.5 1,20
-    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --corpus DIR --week SUITE --out OUT --budgets 1,0.2 1,0.5 1,20
-    python -m evals.run_alarms ... --calibrate --budgets 20,8       # then the same without --calibrate: the loose run
-    python -m evals.same_goods LOOSE_RUN OUT --corpus DIR --week SUITE --classes evals/watch_brand_classes.json --known evals/known_same_goods.json
+    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --calibrate --budgets 1,0.2 1,0.5 1,25
+    python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --corpus DIR --week SUITE --out OUT --budgets 1,0.2 1,0.5 1,25
+    python -m evals.run_alarms ... --calibrate --budgets 8,8       # then the same without --calibrate: the loose run
+    python -m evals.same_goods LOOSE_RUN OUT --corpus DIR --week SUITE --classes FILE...
     python -m evals.filing_picture_alarms --out OUT                 # needs the vectors of evals.visual_alarms
 
-Settings used: dictionary at 0.2 false trips a week everywhere and 20 on the same goods; the other new name alarms at 0.5; the
-shared-word alarms at 8 on the same goods; the pictured name at strictness 0.5. Use a DIR of its own for the filing alarms.
+Settings used: dictionary at 0.2 false trips a week everywhere and 25 on the same goods; the other new name alarms at 0.5; the
+other same-goods alarms at 8; the pictured name at strictness 0.5. Use a DIR of its own for the filing alarms.
 
 ## Results on the open cases
 
-| Step | Caught, first records | Caught, corrected records | Trips per client a week |
-|---|---|---|---|
-| First full run, before the filings were read | 707 (95.4%) | 720 (97.2%) | 28.7 |
-| With the name thread's round 1 fixes | 710 (95.8%) | 722 (97.4%) | 29.1 |
-| + translation dictionary | 715 (96.5%) | 727 (98.1%) | 29.8 |
-| + same pattern of ideas | 715 (96.5%) | 727 (98.1%) | 29.8 |
-| + short code joined to a word | 716 (96.6%) | 728 (98.2%) | 29.9 |
-| + Chinese names read aloud | 716 (96.6%) | 729 (98.4%) | 29.9 |
-| + client name pictured in the logo | 716 (96.6%) | 729 (98.4%) | 30.9 |
-| + looser translation cut-off, same goods only | 719 (97.0%) | 733 (98.9%) | 34.6 |
-| + looser shared-word cut-offs, same goods only | 723 (97.6%) | 737 (99.5%) | 36.3 |
-| + the logo thread's round 1 fixes | 724 (97.7%) | 738 (99.6%) | 37.2 |
+| Step | Caught, first records | Caught, corrected records | Trips per famous brand a week | The same, for the 90 brands whose goods are known |
+|---|---|---|---|---|
+| First full run, before the filings were read | 707 (95.4%) | 720 (97.2%), counted more loosely | 28.7 | |
+| With round 1 fixes to the name and logo alarms | 711 (96.0%) | 719 (97.0%) | 29.9 | 28.3 |
+| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 30.9 | 29.2 |
+| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 31.7 | 29.9 |
+| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 31.8 | 30.1 |
+| + looser translation cut-off, same or unknown goods only | 721 (97.3%) | 730 (98.5%) | 47.4 | 35.8 |
+| + looser shared-word cut-offs, same or unknown goods only | 725 (97.8%) | 734 (99.1%) | 53.3 | 37.1 |
+| + looser small-letter lookalikes, same or unknown goods only | 726 (98.0%) | 734 (99.1%) | 56.1 | 37.8 |
+| + looser trained name model, same or unknown goods only | 727 (98.1%) | 734 (99.1%) | 57.6 | 38.6 |
 
-All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 108 of 253.
+All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 130 of 253.
 
-Three are left: 0349, 0612 and 2331 need a picture we could not get, and stay misses. 0631 (PUMA) is caught by the visual alarms, which
-now name every figure in a logo. 1871 is caught only just (1.005), and through VENUS and BEAUTY, not the lips both logos show.
+**Corrected records** leave out catches we can't stand behind: 1794 and 1894 (photos from a later report), 0449 (a cut picture edge) and
+2331 (IFOOD tripped on an unrelated name). Counting them gives 738. 1995 is caught by its first record. An earlier version of this page
+reported 738 while counting such catches and using a hand-written list of same-goods pairs; both are gone.
 
-Outside check, 219 name pairs written by the review thread: the dictionary alone catches 28 of 52 translations at its normal cut-off
-and 42 at the same-goods one (23 and 35 before Indian scripts, nasal vowels and C for CH were handled, which was after seeing the misses).
+**Missed or not proven, 7 cases:** 0349 SONY, 0612 HANUMAN, 1871 BEAUTY CRUSH, 0449 SICOOB, 2331 IFOOD, 1794 COLGATE / ANCHOR and
+1894 GORBATSCHOW. All need a real picture from the filing.
+
+**Load** depends on whether the client's goods are recorded. Ten of the 100 brands have none, and average 229 trips a week, because an
+unknown class counts as the same goods. Record classes when a client joins. Typical clients trip less: 300 applicants picked at
+random from an earlier journal, with their own classes, average 22 trips (median 20, one in ten above 38) on typed names alone.
+
+Cleared by a court, and tripping nothing (not counted above):
+
+- 0395 GARNIER / PALETTE and 1339 KUBER / CHAKOR are claims about pack colours. The names have nothing in common, the source prints no
+  pack from the filing, and both courts found the packs different. Only pictures of both packs could show whether an alarm trips.
+- 2460 AROKYA / PATANJALI AAROGYA is the same word respelt, on dairy and on biscuits. `Indian scripts` scores 0.996 of its cut-off.
+  At 0.5 false trips a week instead of 0.2 it trips, for 0.5 trips a client; that change is the name alarms' to make.
+
+Outside check, translation pairs written by the review thread and used only for measuring: at the same-goods cut-off the dictionary now
+finds 16 of 18 pairs between two Indian languages (13 before), 50 of 63 from an Indian or other word in Latin letters to English (49),
+13 of 19 from an Indian script to English (11) and 8 of 12 the other way (7). Giving full weight to two Indian words with one meaning
+cost 20 more trips and found nothing more, so the 20% cut stays.
 
 Limits:
 
-- These cases chose the alarms and cut-offs, so the figures flatter them. The held-out cases were not used.
+- These cases chose the alarms and cut-offs, so the figures flatter them. The review thread expects about 96% on unseen cases. The
+  held-out cases were not used.
+- The dictionary's same-goods cut-off (25) is the round figure that keeps 0767, 2346 and 2416, with margins of 1% to 9%.
 - Corrected records can only help the misses. As a check, 30 caught cases picked at random were traced the same way: 2 had a wrong
   mark and are still caught, 1 could not be read, 27 needed nothing (in one of them the injunction was later set aside).
-- The watched brands have no recorded goods. `watch_brand_classes.json` holds Nice classes assigned from general knowledge.
+- Most corrections change only what the filing shows. 1794, 1894 and 1995 do not, as marked above.
 - Three translations and most Brazilian links rest on our reading, as marked above.
-- Pictures cut from one report can resemble each other. Across different cases, 10 of 217 such pairs tripped, all by a small
-  margin. COLGATE / ANCHOR (1794) tripped by little more than that, so treat it as the weakest catch.
+- Goods classes come from `classes/` in the corpus, filled in without sight of the results.
 - 0449 and 1871 use pictures the public archive cut to their left third. Indian journals print no picture codes, so the code
   check needs codes given to pictures by a model before it can run there.
 - Wiktionary text is CC BY-SA 4.0: credit it wherever foreign-words.tsv ships.

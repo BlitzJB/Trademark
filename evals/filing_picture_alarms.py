@@ -29,7 +29,7 @@ def pictured_check(vectors):
 
 
 def main():
-    from .visual_alarms.alarms import write
+    from .visual_alarms.alarms import unjudged, write
     from .visual_alarms.common import WORK
     from .visual_alarms.scores import Data, Vectors, cutoff, everything
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -50,7 +50,9 @@ def main():
             key = clients[i], applications[j]
             week[key] = max(week.get(key, -99), float(table[i, j]) - at)
     name = "logo: name, pictured"
-    write(args.out / "pairs.csv", ["pair_id", "alarm", "tripped", "score"], [(p, name, int(v > 0), round(v, 3)) for p, v in sorted(pairs.items())])
+    rows = [(p, name, int(v > 0), round(v, 3), "") for p, v in pairs.items()]
+    rows += [(p, name, "na", "", why) for p, _, why in unjudged(data, {(p, name): 0 for p in pairs}, {name: {"any": ["TI", "IT"]}})]
+    write(args.out / "pairs.csv", ["pair_id", "alarm", "tripped", "score", "reason"], sorted(rows))
     write(args.out / "week.csv", ["client_id", "application_id", "alarm", "score"], [(c, a, name, round(v, 3)) for (c, a), v in sorted(week.items())])
 
 
