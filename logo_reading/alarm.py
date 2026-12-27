@@ -46,11 +46,12 @@ def check_read(pictures: list[str], read: dict[str, dict], allowed: set[str]) ->
     return set(unread)
 
 
-def name_sets(mark: dict, reading: dict | None) -> tuple[set[str], set[str]]:
-    """(brand names, other lines) as bare letters. The typed name counts as a brand name."""
+def name_sets(mark: dict, reading: dict | None, client: bool = False) -> tuple[set[str], set[str]]:
+    """(brand names, other lines) as bare letters. The typed name counts as a brand name.
+    A second name is a guess, so on a client's own logo it is only another line."""
     brand, other = {key(mark["text"] or "")}, set()
     for text, role in zip((reading or {}).get("names", []), (reading or {}).get("role", [])):
-        (other if role == "other" else brand).add(key(text))
+        (other if role == "other" or client and role == "second" else brand).add(key(text))
     return {k for k in brand if len(k) >= 2}, {k for k in other if len(k) >= 4}
 
 
@@ -92,14 +93,15 @@ def main() -> None:
     check_read([m["id"] for m in week_marks if m["image"]], week_read, allowed)
     a.out.mkdir(parents=True, exist_ok=True)
 
-    sets = {i: name_sets(m, read.get(i)) for i, m in marks.items()}
+    as_client = {i: name_sets(m, read.get(i), client=True) for i, m in marks.items()}
+    as_application = {i: name_sets(m, read.get(i)) for i, m in marks.items()}
     with open(a.out / f"{a.part}-pairs.csv", "w", newline="", encoding="utf-8") as f:
         out = csv.writer(f)
         out.writerow(["pair_id", "alarm", "tripped", "score", "reason"])
         for pair in rows(a.corpus / a.part / "pairs.jsonl"):
             c, d = pair["client_id"], pair["application_id"]
             if marks[c]["image"] or marks[d]["image"]:
-                result = judge(sets[c], sets[d])
+                result = judge(as_client[c], as_application[d])
                 missing = ", ".join(sorted({c, d} & unread))
                 for n in ALARMS:
                     if n in result or not missing:
@@ -113,7 +115,7 @@ def main() -> None:
         out.writerow(["client_id", "application_id", "alarm", "score"])
         for client in clients:
             # a background picture is a corpus picture, so its reading is already there
-            mine = name_sets(client, read.get(Path(client["image"]).stem) if client["image"] else None)
+            mine = name_sets(client, read.get(Path(client["image"]).stem) if client["image"] else None, client=True)
             for mark, theirs in week:
                 if client["image"] or mark["image"]:
                     for alarm, score in judge(mine, theirs).items():

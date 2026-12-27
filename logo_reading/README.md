@@ -45,7 +45,8 @@ ids you accept as unread with `--allow-unread`; their pairs are written as `na` 
 ### Frozen inputs for the held-out run
 
 The held-out readings are not made again: the raw answers exist and `combine.py` joins
-them. `sha256sum` should give:
+them. That check is frozen at an earlier commit: combine.py as of 15fa2c73, alarm.py as of
+6a53d8c. Later rules, such as `second` for every logo, are not in it. At those commits `sha256sum` gives:
 
 | File | Starts with |
 |---|---|
@@ -59,10 +60,12 @@ them. `sha256sum` should give:
 `combine.py` gives every line a role. `main`, `indic` and `second` are candidate names
 for all the name alarms. `other` (taglines, pack text) is for strict alarms only.
 
-- `second` is the first line beside a main name of four letters or fewer, as in KGK over
-  DIAMATRIX. 153 of 3,311 week logos have one. Some are taglines.
-- A brand under a longer main name (GREEN COAL beside MACAWBER) stays `other`, so it
-  needs an alarm that accepts `other`.
+- `second` is the first other line that looks like a brand, one per vision model:
+  DIAMATRIX under KGK, GREEN MIRACLE under Stanes. 1,404 of 3,311 week logos have one, and
+  most are only taglines. Use it for new applications, never for a client's own logo,
+  whose names a person should confirm once at intake.
+- `--if-unsure` adds the names from two more vision models where the main two disagree. It
+  is off by default. See the results below.
 - Outside Devanagari the vision models often invent a name, so IndicOCR's text and its
   spelling in English letters come first and theirs get a low confidence.
 
@@ -73,11 +76,12 @@ name counts on its own, and `other` lines do not count (`score_names.py`).
 
 | Checked logos | Contains the name | Equals the name | First name equals it |
 |---|---:|---:|---:|
-| Random journal logos (188) | 95% | 93% | 86% |
-| Kept-back logos (95) | 96% | 89% | 83% |
+| Random journal logos (188) | 97% | 95% | 86% |
+| Kept-back logos (95) | 97% | 91% | 83% |
 | Indian script (46) | 87% | 78% | 37% |
 
-The Indian-script rules were changed after seeing these 46 logos (80% before), so that
+These count the first brand-like line of every logo, which adds names and so chances to be right;
+before that rule the first two rows were 95% and 96%. The Indian-script rules were changed after seeing these 46 logos (80% before), so that
 row is optimistic.
 
 **Any line read.** Looser: it counts `other` lines, and lines run together. Use it to
@@ -107,11 +111,20 @@ compare readers, not to predict matching (`score_readers.py`).
   other, so they need the picture alarms.
 - The strict alarms here (`alarm.py`) add no real conflict to the name alarms. They are
   kept because they also see `other` lines.
-- The roles above were checked with 25 of the name alarms, old readings against new: no
-  real conflict gained or lost, one constructed one lost (NK-1116, whose code is now
-  `other`), and 20.7 trips a week per client against 20.6. The corpus hardly contains the
-  case they fix. Of 12 brands picked from week logos because they looked lost, 11 now trip
-  when typed as the client, against 6 before; the twelfth is GREEN COAL.
+- Measured with 26 of the name alarms (without the four that need the embedding model), on the
+  open cases and one real week:
+
+  | Names passed on | Real conflicts, of 741 | Trips a week per client |
+  |---|---:|---:|
+  | `second` only beside initials, also on client logos | 629 | 21.7 |
+  | `second` for every application, never for clients (**now**) | 629 | 24.8 |
+  | the same, with `--if-unsure`, both spare models | 629 | 26.3 |
+  | the same, with `--if-unsure`, only where the spare models agree | 629 | 25.0 |
+
+  Two more cases trip but are not counted: 1894 meets through the word vodka, and 2207 passes
+  a cut-off by 0.3%. The corpus hardly contains the case `second` is for. A reviewer's 245 new
+  week logos do: second brands beside a long main name were lost 43% of the time (11
+  names), and this rule recovers 32 of 51 such losses by the reviewer's count.
 - On the 104 constructed logo cases the strict alarms catch 81 with read names and 81
   with the true names, so there the reading costs nothing.
 

@@ -1,6 +1,9 @@
 """Join the raw answers of several readers into one line per logo.
 
     python -m logo_reading.combine OUT_JSONL SET readers/q8vl.jsonl readers/q35_9b.jsonl [readers/indic.jsonl]
+        [--if-unsure readers/q35_4b.jsonl readers/gemma4e4b.jsonl]
+
+The --if-unsure readers count only for a logo where the main vision models read different names.
 
 Each output line has: id, names (best first), confidence and role for each name,
 agree (both vision models read the same main name) and status. Roles:
@@ -9,23 +12,23 @@ agree (both vision models read the same main name) and status. Roles:
     indic   a line in Indian letters from the Indian-script reader, or its spelling in
             English letters. Listed before main outside Devanagari, where the vision
             models often make a name up; their names stay, with a low confidence
-    second  the first other line when the main name is only initials or a number, as in
-            KGK over DIAMATRIX
+    second  the first other line that looks like a brand, one per vision model: DIAMATRIX under
+            KGK, GREEN MIRACLE under Stanes. Many are only taglines, so use it for new
+            applications and never for a client's own logo
     other   any other words on the logo: taglines, company names, pack text
 
 Main, indic and second are candidate names. Other is safe only for strict alarms.
 Status is failed when nothing was read and any reader failed: that logo is unread, not wordless.
 """
 
+import argparse
 import json
 import re
-import sys
 
 from logo_reading.reader import key
 from logo_reading.spelling import in_english, script
 
 RANK = {"main": 0, "indic": 1, "second": 2, "other": 3}
-INITIALS = 4  # a main name this short is probably initials, so the full name is another line
 # A line made only of these is a tagline, a company ending or pack text, not a brand.
 COMMON = set(
     "a all an and as at be beyond by every for from future in is it its life make new of on or our quality since taste "
@@ -58,7 +61,7 @@ def is_brandlike(line: str) -> bool:
 
 def second_lines(answers: list[dict]) -> list[str]:
     mains = {key(a[field]) for a in answers for field in ("name", "latin")}
-    if max(map(len, mains), default=0) > INITIALS or mains <= {""}:
+    if mains <= {""}:
         return []
     return [n for a in answers for n in [n for n in joined(a["all_text"]) if key(n) not in mains and is_brandlike(n)][:1]]
 
@@ -71,8 +74,9 @@ def indian_lines(answer: str) -> tuple[list[str], list[str]]:
     return indian, [n for n in lines if key(n) and n not in indian]
 
 
-def combine(answers: list) -> dict:
-    """answers: one item per reader; a dict from a vision model, a string from a text reader, None if it failed."""
+def combine(answers: list, spare: list = ()) -> dict:
+    """answers: one item per reader; a dict from a vision model, a string from a text reader, None if it failed.
+    spare: answers from further vision models, used only when the main ones disagree."""
     found: dict[str, dict] = {}
 
     def add(text: str, role: str, confidence: float) -> None:
@@ -101,6 +105,10 @@ def combine(answers: list) -> dict:
         for text in (answer["name"], answer["latin"]):
             shared = sum(key(text) in m for m in mains)
             add(text, "main", 0.95 if shared > 1 else 0.3 if leads and not agree else 0.6)
+    if len(seen) > 1 and not agree:
+        for answer in spare:
+            for text in (answer["name"], answer["latin"]) if answer else ():
+                add(text, "main", 0.3)
     for line in indian:
         add(line, "indic", 0.6)
         add(in_english(line), "indic", 0.5)
@@ -123,18 +131,29 @@ def combine(answers: list) -> dict:
     }
 
 
-def main(out: str, wanted: str, *files: str) -> None:
+def by_mark(files: list[str], wanted: str) -> dict[str, list]:
     answers: dict[str, list] = {}
     for file in files:
         with open(file, encoding="utf-8") as f:
             for row in map(json.loads, f):
                 if row["set"] == wanted:
                     answers.setdefault(row["id"], []).append(row["out"])
-    with open(out, "w", encoding="utf-8") as f:
+    return answers
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("out")
+    parser.add_argument("set")
+    parser.add_argument("readers", nargs="+")
+    parser.add_argument("--if-unsure", nargs="+", default=[], metavar="READER")
+    a = parser.parse_args()
+    answers, spare = by_mark(a.readers, a.set), by_mark(a.if_unsure, a.set)
+    with open(a.out, "w", encoding="utf-8") as f:
         for mark, given in answers.items():
-            f.write(json.dumps({"id": mark, **combine(given)}, ensure_ascii=False) + "\n")
-    print(wanted, len(answers))
+            f.write(json.dumps({"id": mark, **combine(given, spare.get(mark, []))}, ensure_ascii=False) + "\n")
+    print(a.set, len(answers))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    main()

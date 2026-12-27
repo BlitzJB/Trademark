@@ -29,7 +29,7 @@ def drawn(*answers):
 def test_two_models_agreeing_raises_confidence_and_a_name_beats_a_tagline():
     both = combine([vision("PATIO", "bar"), vision("Patio"), "पाटियो"])
     assert both["agree"] and both["names"][0] == "PATIO" and both["confidence"][0] == 0.95
-    assert dict(zip(both["names"], both["role"])) == {"PATIO": "main", "पाटियो": "indic", "Patiyo": "indic", "bar": "other"}
+    assert dict(zip(both["names"], both["role"])) == {"PATIO": "main", "पाटियो": "indic", "Patiyo": "indic", "bar": "second"}
     split = combine([vision("PATIO", "BAR"), vision("Bar")])
     assert not split["agree"] and split["role"] == ["main", "main"]
 
@@ -46,12 +46,25 @@ def roles(*answers):
     return dict(zip(joined["names"], joined["role"]))
 
 
-def test_the_line_beside_initials_is_a_second_name():
+def test_the_first_brandlike_line_is_a_second_name():
     found = roles(vision("K G K", "DIAMATRIX"), vision("KGK", "DIAMATRIX"))
     assert found["DIAMATRIX"] == "second"
     assert roles(vision("AR", "AMORRO", "RAZZI"), vision("AR"))["AMORRO RAZZI"] == "second"
     assert roles(vision("AR", "Pvt Ltd"), vision("AR"))["Pvt Ltd"] == "other"
-    assert roles(vision("MACAWBER", "GREEN COAL"))["GREEN COAL"] == "other"
+    assert roles(vision("Stanes", "GREEN MIRACLE", "since 1861"))["GREEN MIRACLE"] == "second"
+    assert roles(vision("Stanes", "GREEN MIRACLE", "Bio Boost"))["Bio Boost"] == "other"
+
+
+def test_a_second_name_counts_for_an_application_but_not_for_a_client():
+    reading = combine([vision("Stanes", "GREEN MIRACLE")])
+    assert name_sets({"text": None}, reading) == ({"stanes", "greenmiracle"}, set())
+    assert name_sets({"text": None}, reading, client=True) == ({"stanes"}, {"greenmiracle"})
+
+
+def test_spare_readers_count_only_when_the_main_ones_disagree():
+    spare = [vision("Sreemati"), None]
+    assert "Sreemati" in combine([vision("Subidha"), vision("Priya")], spare)["names"]
+    assert "Sreemati" not in combine([vision("Subidha"), vision("Subidha")], spare)["names"]
 
 
 def test_the_indian_script_reader_leads_outside_devanagari():
