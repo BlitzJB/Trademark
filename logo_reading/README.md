@@ -65,7 +65,7 @@ for all the name alarms. `other` (taglines, pack text) is for strict alarms only
   most are only taglines. Use it for new applications, never for a client's own logo,
   whose names a person should confirm once at intake.
 - `--if-unsure` adds the names from two more vision models where the main two disagree. It
-  is off by default. See the results below.
+  is off by default, because it recovers little. See the results below.
 - Outside Devanagari the vision models often invent a name, so IndicOCR's text and its
   spelling in English letters come first and theirs get a low confidence.
 
@@ -125,6 +125,20 @@ compare readers, not to predict matching (`score_readers.py`).
   a cut-off by 0.3%. The corpus hardly contains the case `second` is for. A reviewer's 245 new
   week logos do: second brands beside a long main name were lost 43% of the time (11
   names), and this rule recovers 32 of 51 such losses by the reviewer's count.
+- On the reviewer's labels, with 1,185 client names each changed in at most one way, the 28 alarms
+  and the strict ones lose this many catches because of the reading:
+
+  | Names passed on | Main brand, of 994 | Second brand, of 182 |
+  |---|---:|---:|
+  | `second` only beside initials | 19 | 25 |
+  | `second` for every application (**now**) | 19 | 7 |
+  | the same, with `--if-unsure`, both spare models | 14 | 6 |
+  | the same, with `--if-unsure`, only where the spare models agree | 17 | 6 |
+
+  **The spare models stay off.** They bring back 5 of 19 main-brand losses for 1.6 more trips a
+  week per client, and only 2 of the 5 because a spare model read the name (Rela, V2). The other 3
+  are chance likenesses to a wrong reading of one Bengali logo. The labels are Claude's and
+  come from the test week.
 - On the 104 constructed logo cases the strict alarms catch 81 with read names and 81
   with the true names, so there the reading costs nothing.
 
