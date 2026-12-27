@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 import cv2
 import numpy as np
 from PIL import Image
+from threadpoolctl import threadpool_limits
 
 from .common import WORK, load
 from .describe import busy, lettering
@@ -89,7 +90,7 @@ def details_check():
         both = lambda m: (store.device[m.image], store.pack.get(m.image))
         chunks = lambda js, n=200: [js[i:i + n] for i in range(0, len(js), n)]
         jobs = [(i, js) for i, m in enumerate(clients) for js in chunks(list(range(len(applications))) if m.image in store.pack else packs)]
-        with ProcessPoolExecutor() as pool:
+        with ProcessPoolExecutor(initializer=threadpool_limits, initargs=(1,)) as pool:  # else every worker wants all the cores
             work = ((*both(clients[i]), [both(applications[j]) for j in js]) for i, js in jobs)
             for start in range(0, len(jobs), 200):
                 some = jobs[start:start + 200]

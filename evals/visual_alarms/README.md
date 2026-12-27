@@ -16,7 +16,7 @@ shows no link. Most of the other catches below are typed names, which other alar
 | Nothing exempted | Visual alarms alone | All alarms |
 |---|---|---|
 | Real conflicts caught, first records | 647 of 741 (87.3%) | 727 of 741 (98.1%) |
-| ... on unseen cases, round 1 list, see below | 631 to 639 | **716 to 717** (against 724 then) |
+| ... on unseen cases, see below | 631 to 638 | **721 to 723** |
 | Real conflicts caught, corrected records | 661 | 738 (737 without 0449) |
 | Constructed conflicts caught | 365 of 381 | |
 | Harmless near misses that trip | 51 of 253 | |
@@ -51,10 +51,11 @@ As the cut-offs tighten (strictness, see below). "All" includes the other alarms
 
 ### On unseen cases
 
-The checks were chosen on the open part, which flatters it. `crossval.py` picks from all candidate checks with one mechanical
-rule on four fifths of the cases and scores the rest, six times over. On the round 1 list this gave **716 to 717** with all
-other alarms, filing alarms included, where our own list got 724, and 631 to 639 alone against 647. It has not finished on the
-round 2 list yet. The checks for figures were designed after seeing 0631 and 0702, so those two catches are not evidence for new cases.
+The checks were chosen on the open part, which flatters it. `crossval.py` picks from 117 candidate checks with one mechanical
+rule on four fifths of the cases and scores the rest, six times over: **721 to 723** with all other alarms, where the same rule
+choosing on every case gets 727 and our list gets 727. Alone: 631 to 638 against 651. This covers only the choice of visual
+checks; the other alarms were tuned on these cases too. The checks for figures were designed after seeing 0631 and 0702,
+so those two catches are not evidence for new cases.
 
 ### Changes in round 2: a client's device on someone else's pack
 
@@ -164,7 +165,7 @@ across all threads, one of them GLOBE against its Tamil spelling.
 
     pip install -r evals/visual_alarms/requirements.txt
     export VISUAL_WORK=work FAILURE_CORPUS=.../failure-corpus EVAL_SUITES=.../suites
-    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # about 15 minutes the first time, for the detail matching
+    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # 10 minutes and 4 GB the first time
     python -m evals.visual_alarms.curve  OTHER_THREADS_RESULTS...
     python -m evals.visual_alarms.control
     python -m evals.visual_alarms.crossval OTHER_THREADS_RESULTS...      # about 15 minutes the first time

@@ -9,3 +9,4 @@ timm                # embed, tiles
 sentence-transformers   # embed, describe embed
 vllm                # describe write, in its own environment
 pytest
+threadpoolctl
