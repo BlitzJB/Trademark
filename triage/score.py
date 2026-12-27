@@ -21,14 +21,11 @@ print(f"{len(runs)} lists, {len(entries)} entries")
 hidden = [x for x in entries if x[0]["group"] == "hidden conflict"]
 week = [x for x in entries if x[0]["group"] != "hidden conflict"]
 show("hidden conflicts", hidden)
-for who in ("first", "second"):
-    print(f"  picked by the {who} agent: {sum(who in e['pickedBy'] for _, e in hidden)}")
 show("journal week, all", week)
 show("journal week, labelled clear", [x for x in week if x[0]["label"] == "2"])
 show("journal week, labelled arguable", [x for x in week if x[0]["label"] == "1"])
 show("journal week, labelled noise", [x for x in week if x[0]["label"] == "0"])
-print(f"not checked: {sum(not e['checked'] for _, e in entries)}; read closely: {sum(bool(e.get('reading')) for _, e in entries)}")
+print(f"not checked: {sum(not e['checked'] for _, e in entries)}")
 for k, e in entries:
     if not passed(e) and (k["group"] == "hidden conflict" or k["label"] in ("1", "2")):
-        why = (e["reading"] or {}).get("answer", {}).get("note") if e.get("reading") else e["leftOut"]
-        print(f"MISSED {k['brand']} / {k['source_id']} ({k['list']} entry {k['entry']}, {k['alarms']} alarms): {why}")
+        print(f"MISSED {k['brand']} / {k['source_id']} ({k['list']} entry {k['entry']}, {k['alarms']} alarms): {e['why']}")

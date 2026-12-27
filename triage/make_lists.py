@@ -18,7 +18,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-PART = 45  # entries in one list; a longer week is split
 SHEET = (5, 4)  # logos across and down
 CELL, LABEL = 240, 28
 
@@ -130,20 +129,18 @@ with open(out / "lists/lists.jsonl", "w", encoding="utf-8") as lists_file, open(
     for brand in brands:
         entries = lists[brand] + hidden[brand]
         rng.shuffle(entries)
-        parts = -(-len(entries) // PART)
-        for part in range(parts):
-            done += 1
-            list_id = f"l{done:02}"
-            own = marks_of(brand)
-            client = {
-                "goods": "; ".join(dict.fromkeys(m["goods"] for m in own if m["goods"])) or None,
-                "classes": sorted({k for m in own for k in m["classes"]}),
-                "marks": [{**{k: v for k, v in side(m).items() if k in ("name", "read")}, "picture": save_picture(m, f"{list_id}-client-{i}.png")} for i, m in enumerate(own, 1)],
-            }
-            lines = []
-            for n, (m, alarms, group, source) in enumerate(entries[part::parts], 1):
-                lines.append({"entry": n, **side(m), "picture": save_picture(m, f"{list_id}-{n}.png"), "alarms": alarms})
-                label = labels.get((brand, source), {}).get("label", "")
-                key.writerow([list_id, n, brand, group, source, len(alarms), label])
-            sheets = save_sheets(list_id, [(e["entry"], e["picture"]) for e in lines if e["picture"]])
-            lists_file.write(json.dumps({"id": list_id, "client": client, "entries": lines, "sheets": sheets}, ensure_ascii=False) + "\n")
+        done += 1
+        list_id = f"c{done:02}"
+        own = marks_of(brand)
+        client = {
+            "goods": "; ".join(dict.fromkeys(m["goods"] for m in own if m["goods"])) or None,
+            "classes": sorted({k for m in own for k in m["classes"]}),
+            "marks": [{"name": m["text"], "read": m["read"] or [], "picture": save_picture(m, f"{list_id}-client-{i}.png")} for i, m in enumerate(own, 1)],
+        }
+        lines = []
+        for n, (m, alarms, group, source) in enumerate(entries, 1):
+            lines.append({"entry": n, **side(m), "picture": save_picture(m, f"{list_id}-{n}.png"), "alarms": alarms})
+            label = labels.get((brand, source), {}).get("label", "")
+            key.writerow([list_id, n, brand, group, source, len(alarms), label])
+        sheets = save_sheets(list_id, [(e["entry"], e["picture"]) for e in lines if e["picture"]])
+        lists_file.write(json.dumps({"id": list_id, "client": client, "entries": lines, "sheets": sheets}, ensure_ascii=False) + "\n")

@@ -2,11 +2,10 @@
 
 Takes everything the alarms flagged for one client in a week and picks out what is really a conflict.
 
-1. Two agents go through the whole list separately. The second gets it backwards and is not told what the alarms noticed.
-2. Everything either one picked, and everything with three or more alarms, gets a close reading, all in one session (12 at most).
-3. An entry is set aside only if neither agent picked it, or one did and the close reading found nothing in it. A failure is passed on as not checked.
+One agent is started for each client. It reads the whole list, gives every entry a decision, and shuts down. Code checks
+that no entry is missing and that every picture was opened. If the agent fails, its whole list is passed on as not checked.
 
-This is a prototype for trying out the prompts. The readers are Claude Code sessions started by
+This is a prototype for trying out the prompts. The agents are Claude Code sessions started by
 [claude-code-driver](https://github.com/BlitzJB/claude-code-driver), which needs tmux and a claude.ai login.
 
 ```
@@ -16,5 +15,5 @@ python score.py OUT/key.csv RUN/results.jsonl
 npm test                                            # uses stand-in answers, no model
 ```
 
-Keep `key.csv` away from the computer that runs the readers. The run stops by itself when the plan is 50% used, and
+Keep `key.csv` away from the computer that runs the agents. The run stops by itself when the plan is 50% used, and
 the same command goes on where it stopped.

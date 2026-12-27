@@ -1,9 +1,7 @@
 // Reads and checks what a reader answered. Code decides whether an answer counts; the model never does.
 // Every problem is worded so that it can be sent back to the reader.
 
-export const OUTCOMES = ['conflict', 'possible_conflict', 'set_aside'];
-export const REASONS = ['misread', 'ordinary_word', 'distant_goods'];
-const TEXTS = ['client_reads', 'application_reads', 'shared_feature', 'goods', 'for_client', 'against', 'note'];
+export const KEPT = ['conflict', 'possible_conflict'];
 const NO_JSON = 'There was no JSON object I could read.';
 
 function lastJson(text) {
@@ -21,61 +19,37 @@ function lastJson(text) {
   return undefined;
 }
 
-/** Answer of a picker: {picks, leftOut} as Maps of entry number to reason. */
-export function checkPicks(text, entries) {
-  const a = lastJson(text);
-  if (!a) return { problems: [NO_JSON] };
-  if (![a.picks, a.left_out].every(Array.isArray)) return { problems: ['"picks" and "left_out" must both be lists.'] };
-  const problems = [];
-  const seen = new Set();
-  const read = (list) =>
-    new Map(
-      list.map((x) => {
-        const n = Number(x?.entry);
-        if (!entries.includes(n)) problems.push(`Entry ${x?.entry} is not in the list.`);
-        else if (seen.has(n)) problems.push(`Entry ${n} appears twice.`);
-        else if (typeof x.why !== 'string' || !x.why.trim()) problems.push(`Entry ${n} has no reason.`);
-        seen.add(n);
-        return [n, x?.why];
-      }),
-    );
-  const answer = { picks: read(a.picks), leftOut: read(a.left_out) };
-  const missing = entries.filter((n) => !seen.has(n));
-  if (missing.length) problems.push(`These entries are missing: ${missing.join(', ')}.`);
-  return problems.length ? { problems } : { answer, problems };
-}
+const filled = (x) => typeof x === 'string' && x.trim() !== '';
 
-/** Answer of a close reading: a Map of entry number to its reading. `goodsKnown` is a Map of every entry asked about. */
-export function checkReadings(text, goodsKnown) {
+/** A Map of entry number to its decision. Every entry of the list has to be in it exactly once. */
+export function checkAnswer(text, entries) {
   const a = lastJson(text);
   if (!a) return { problems: [NO_JSON] };
-  if (!Array.isArray(a.readings)) return { problems: ['"readings" must be a list.'] };
+  if (![a.kept, a.set_aside].every(Array.isArray)) return { problems: ['"kept" and "set_aside" must both be lists.'] };
   const problems = [];
   const answer = new Map();
-  for (const r of a.readings) {
-    const n = Number(r?.entry);
-    if (!goodsKnown.has(n)) problems.push(`Entry ${r?.entry} was not asked about.`);
+  const take = (item, decide) => {
+    const n = Number(item?.entry);
+    const entry = entries.find((e) => e.entry === n);
+    if (!entry) problems.push(`Entry ${item?.entry} is not in the list.`);
     else if (answer.has(n)) problems.push(`Entry ${n} appears twice.`);
-    else {
-      problems.push(...readingProblems(r, goodsKnown.get(n)).map((p) => `Entry ${n}: ${p}`));
-      answer.set(n, r);
-    }
+    else answer.set(n, decide(n, entry));
+  };
+  for (const x of a.kept) {
+    take(x, (n) => {
+      if (!KEPT.includes(x.outcome)) problems.push(`Entry ${n}: "outcome" must be one of ${KEPT.join(', ')}.`);
+      for (const k of ['shared', 'note']) if (!filled(x[k])) problems.push(`Entry ${n}: "${k}" is missing or empty.`);
+      return { outcome: x.outcome, shared: x.shared, note: x.note };
+    });
   }
-  const missing = [...goodsKnown.keys()].filter((n) => !answer.has(n));
+  for (const x of a.set_aside) {
+    take(x, (n, entry) => {
+      if (!filled(x.why)) problems.push(`Entry ${n}: "why" is missing or empty.`);
+      if (!entry.name && !entry.picture) problems.push(`Entry ${n} has no name and no picture, so it can't be set aside.`);
+      return { outcome: 'set_aside', why: x.why };
+    });
+  }
+  const missing = entries.map((e) => e.entry).filter((n) => !answer.has(n));
   if (missing.length) problems.push(`These entries are missing: ${missing.join(', ')}.`);
   return problems.length ? { problems } : { answer, problems };
-}
-
-function readingProblems(a, goodsKnown) {
-  const problems = [];
-  if (!OUTCOMES.includes(a.outcome)) problems.push(`"outcome" must be one of ${OUTCOMES.join(', ')}.`);
-  if (a.outcome === 'set_aside') {
-    if (!REASONS.includes(a.set_aside_reason)) problems.push(`"set_aside" needs a "set_aside_reason" of ${REASONS.join(', ')}.`);
-    if (a.set_aside_reason === 'distant_goods' && !goodsKnown)
-      problems.push('"distant_goods" cannot be used, because the goods of one side are unknown. Decide again.');
-  } else if (a.set_aside_reason) problems.push('"set_aside_reason" must be null unless the outcome is "set_aside".');
-  for (const k of TEXTS) if (typeof a[k] !== 'string' || !a[k].trim()) problems.push(`"${k}" is missing or empty.`);
-  if (!Array.isArray(a.missing)) problems.push('"missing" must be a list.');
-  if (typeof a.recognised !== 'boolean') problems.push('"recognised" must be true or false.');
-  return problems;
 }

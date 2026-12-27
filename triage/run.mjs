@@ -16,7 +16,7 @@ const { values: o } = parseArgs({
     model: { type: 'string', default: 'claude-opus-5-5' },
     effort: { type: 'string', default: 'high' },
     limit: { type: 'string', default: '1000000' }, // lists to do in this run
-    parallel: { type: 'string', default: '3' }, // sessions at once
+    parallel: { type: 'string', default: '3' }, // clients at once
     'max-session-pct': { type: 'string', default: '50' }, // stop when the plan is this full
     'max-week-pct': { type: 'string', default: '50' },
     'max-week-rise': { type: 'string' }, // needed when the plan shows no session limit: stop once this run has used so many points of the week
@@ -45,6 +45,15 @@ const done = new Set(
 const todo = (await loadLists(o.lists)).filter((c) => !done.has(c.id)).slice(0, limit);
 const readers = await driverReaders({ driverDir: resolve(o.driver), model: o.model, effort: o.effort });
 
+async function triageOne(list) {
+  const result = await triageList(list, { workDir, openReader: readers.openReader });
+  await appendFile(resultsFile, JSON.stringify({ ...result, model: o.model, effort: o.effort }) + '\n');
+  done.add(list.id);
+  const kept = result.entries.filter((e) => e.outcome !== 'set_aside').length;
+  const seconds = Math.round(result.session.ms / 1000);
+  console.log(`${list.id}: ${kept} of ${result.entries.length} passed on, ${seconds} s${result.session.failure ? `, NOT CHECKED: ${result.session.failure}` : ''}`);
+}
+
 let weekAtStart;
 async function checkPlan() {
   const u = await readers.usage(workDir);
@@ -60,12 +69,7 @@ async function checkPlan() {
 try {
   while (todo.length) {
     await checkPlan();
-    const list = todo.shift();
-    const result = await triageList(list, { workDir, openReader: readers.openReader, width: parallel });
-    await appendFile(resultsFile, JSON.stringify({ ...result, model: o.model, effort: o.effort }) + '\n');
-    done.add(list.id);
-    const up = result.entries.filter((e) => e.outcome !== 'set_aside');
-    console.log(`${list.id}: ${up.length} of ${result.entries.length} passed on, ${up.filter((e) => !e.checked).length} of them not checked`);
+    await Promise.all(todo.splice(0, parallel).map(triageOne));
   }
   await checkPlan();
 } catch (e) {
