@@ -23,7 +23,12 @@ Afrikaans	sonop	sunrise
 Hindi	machli	fish
 Hindi	hathi	elephant
 Hindi	cad	moon
-Portuguese	botinas	boots"""
+Portuguese	botinas	boots
+Tamil	tankam	gold
+Tamil	cinkam	lion
+Hindi	sher	lion
+Hindi	aam	mango
+Urdu	aftab	sun"""
 OTHERS = ["ACME FOODS", "BLUE LOTUS", "GREEN VALLEY", "TATA SALT", "RAPID", "ZENITH", "ORBIT TOOLS", "PRIME"] * 10
 
 
@@ -41,7 +46,8 @@ def score(alarm, client, application):
 
 
 @pytest.mark.parametrize("client, application", [("CORCEL", "STEED COMPANY"), ("SUNRISE", "SONOP"), ("MERCANTIL NOVA ERA", "New Age Shop"),
-                                                 ("FISH", "मछली"), ("ELEPHANT", "HAATHI"), ("MOON", "CHAND")])
+                                                 ("FISH", "मछली"), ("ELEPHANT", "HAATHI"), ("MOON", "CHAND"),
+                                                 ("GOLD", "THANGAM"), ("SHER", "SINGAM"), ("MANGO", "AAM"), ("SUN", "آفتاب")])
 def test_translations(dictionary, client, application):
     own, others = score(Translated("meaning: dictionary", dictionary), client, application)
     assert own > 0.4 > others
@@ -83,16 +89,17 @@ def test_same_goods_keeps_only_the_same_class(tmp_path, monkeypatch):
     def table(path, header, *body):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join([header, *body]) + "\n", encoding="utf-8")
-    lines(tmp_path / "corpus/open/marks.jsonl", [dict(id="c", classes=[5]), dict(id="a", classes=[5]), dict(id="b", classes=[9])])
-    lines(tmp_path / "corpus/open/pairs.jsonl", [dict(pair_id="ca", client_id="c", application_id="a"), dict(pair_id="cb", client_id="c", application_id="b")])
-    lines(tmp_path / "corpus/background/clients-open.jsonl", [dict(id="w", brand="Tata")])
+    lines(tmp_path / "corpus/open/marks.jsonl", [dict(id="c", classes=[5]), dict(id="a", classes=[5]), dict(id="b", classes=[9]), dict(id="d", classes=[])])
+    lines(tmp_path / "corpus/open/pairs.jsonl", [dict(pair_id="ca", client_id="c", application_id="a"), dict(pair_id="cb", client_id="c", application_id="b"),
+                                                dict(pair_id="cd", client_id="c", application_id="d")])
+    lines(tmp_path / "corpus/background/clients-open.jsonl", [dict(id="w", brand="Tata", classes=[]), dict(id="v", brand="Tata", classes=[])])
     lines(tmp_path / "week/marks.jsonl", [dict(id=1, classes=["12"]), dict(id=2, classes=["30"])])
-    (tmp_path / "classes.json").write_text('{"TATA": [12]}')
-    table(tmp_path / "loose/pairs.csv", "pair_id,alarm,tripped,score", "ca,sound: shared word,1,1.1", "cb,sound: shared word,1,1.2", "ca,meaning,1,1.3")
-    table(tmp_path / "loose/week.csv", "client_id,application_id,alarm,score", "w,1,sound: shared word,1.1", "w,2,sound: shared word,1.2")
+    lines(tmp_path / "classes.jsonl", [dict(id="w", classes=[12])])
+    table(tmp_path / "loose/pairs.csv", "pair_id,alarm,tripped,score", "ca,sound: shared word,1,1.1", "cb,sound: shared word,1,1.2", "ca,meaning,1,1.3", "cd,sound: shared word,1,1.4")
+    table(tmp_path / "loose/week.csv", "client_id,application_id,alarm,score", "w,1,sound: shared word,1.1", "w,2,sound: shared word,1.2", "v,1,sound: shared word,1.3", "v,2,sound: shared word,1.3")
     monkeypatch.setattr(sys, "argv", ["same_goods", str(tmp_path / "loose"), str(tmp_path / "out"), "--corpus", str(tmp_path / "corpus"),
-                                      "--week", str(tmp_path / "week"), "--classes", str(tmp_path / "classes.json")])
+                                      "--week", str(tmp_path / "week"), "--classes", str(tmp_path / "classes.jsonl")])
     same_goods.main()
     read = lambda name: list(csv.reader(open(tmp_path / "out" / name)))[1:]
-    assert read("pairs.csv") == [["ca", "same goods, sound: shared word", "1", "1.1"]]
-    assert read("week.csv") == [["w", "1", "same goods, sound: shared word", "1.1"]]
+    assert read("pairs.csv") == [["ca", "same goods, sound: shared word", "1", "1.1"], ["cb", "same goods, sound: shared word", "0", "1.2"], ["cd", "same goods, sound: shared word", "1", "1.4"]]
+    assert read("week.csv") == [["w", "1", "same goods, sound: shared word", "1.1"], ["v", "1", "same goods, sound: shared word", "1.3"]]

@@ -1,11 +1,13 @@
 """Build foreign-words.tsv, the word list behind the dictionary alarm, from the free Wiktionary extracts at kaikki.org.
 
-    python -m evals.build_dictionary OUT.tsv [Language ...]      downloads about 3.5 GB, keeps about 20 MB
+    python -m evals.build_dictionary OUT.tsv [Language ...]      downloads about 4 GB, keeps about 20 MB
 
 One line per spelling: language, word in plain Latin letters, the short English meanings joined by "|".
 Inflected forms carry the meanings of their dictionary form (VOE has those of VOAR, to fly). Indian words
-appear under their romanised spelling. Wiktionary text is CC BY-SA 4.0: credit it wherever the list ships.
+appear under their romanised spelling. A second pass reads the translations listed under English words, which name many
+Indian words that have no entry of their own (GOLD gives the words for gold in every language). Wiktionary text is CC BY-SA 4.0: credit it wherever the list ships.
 """
+import gzip
 import json
 import re
 import sys
@@ -15,6 +17,7 @@ from urllib.request import urlopen
 
 LANGUAGES = ("Portuguese Spanish Italian Catalan Dutch Afrikaans French German Latin "
              "Hindi Marathi Gujarati Bengali Punjabi Tamil Telugu Kannada Malayalam Sanskrit Urdu").split()
+INDIAN = {"Hindi", "Marathi", "Gujarati", "Bengali", "Punjabi", "Tamil", "Telugu", "Kannada", "Malayalam", "Sanskrit", "Urdu"}
 SKIP = {"suffix", "prefix", "affix", "letter", "symbol", "punct", "character", "infix", "interfix"}
 NOT_A_MEANING = {"male given name", "female given name", "surname", "unisex given name", "abbreviation", "initialism", "from sanskrit"}
 
@@ -65,12 +68,34 @@ def read(language):
     return [(language, word, "|".join(m[:10])) for word, m in sorted(out.items())]
 
 
+def translated(languages):
+    """Words given as translations of English ones: only for Indian languages, whose own dictionaries are small."""
+    out = {}
+    wanted = set(languages) & INDIAN
+    with gzip.open(urlopen("https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz")) as lines:
+        for line in lines:
+            if b'"translations"' not in line:
+                continue
+            entry = json.loads(line)
+            english = entry.get("word", "").lower()
+            if entry.get("pos") in SKIP | {"name"} or not re.fullmatch(r"[a-z]{3,}( [a-z]+)?", english):
+                continue
+            for item in entry.get("translations", []) + [t for s in entry.get("senses", []) for t in s.get("translations", [])]:
+                word = plain(item.get("roman") or "")
+                if item.get("lang") in wanted and re.fullmatch(r"[a-z]{2,24}", word):
+                    out.setdefault((item["lang"], word), []).append(english)
+    return [(language, word, "|".join(list(dict.fromkeys(m))[:10])) for (language, word), m in sorted(out.items())]
+
+
 def main():
     path, languages = sys.argv[1], sys.argv[2:] or LANGUAGES
     with ProcessPoolExecutor(5) as pool, open(path, "w", encoding="utf-8") as f:
         for rows in pool.map(read, languages):
             print(rows[0][0], len(rows), flush=True)
             f.writelines("\t".join(r) + "\n" for r in rows)
+        rows = translated(languages)
+        print("translations of English words", len(rows), flush=True)
+        f.writelines("\t".join(r) + "\n" for r in rows)
 
 
 if __name__ == "__main__":

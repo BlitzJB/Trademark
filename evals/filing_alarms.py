@@ -52,26 +52,53 @@ def bare(key):
     return re.sub(r"[nm](?=[^aeiou])", "", key)
 
 
+def tamil_voiced(word):
+    """Tamil letters do not mark voicing: scholars write CINKAM and TANKAM, brands write SINGAM and THANGAM."""
+    word = re.sub("^c(?!h)", "s", word.replace("nk", "ng").replace("nt", "nd").replace("nc", "nj"))
+    between = lambda letter: rf"(?<=[aeiou]){letter}(?=[aeiou])"
+    return {word, re.sub(between("p"), "b", re.sub(between("t"), "d", re.sub(between("k"), "g", word)))}
+
+
+ARABIC = re.compile("[\u0600-\u06ff]")
+URDU = dict(zip("بپتٹثجچخدڈذرڑزژسشصضطظغفقکكگلمنں", "bpttsjckddzrrzzsssztzgfkkkglmnn"))
+
+
+def written(word):
+    """The consonants Urdu writes for certain. Vowels, H, V and Y are left out, in Urdu letters and in Latin ones."""
+    if ARABIC.search(word):
+        return "".join(URDU.get(c, "") for c in word)
+    return re.sub("[^bptsjckdzrgflmn]", "", word.replace("q", "k").replace("x", "k"))
+
+
 class Dictionary:
     def __init__(self, path):
-        self.latin, self.said = {}, {}
+        self.latin, self.said, self.urdu = {}, {}, {}
         with open(path, encoding="utf-8") as f:
             for line in f:
                 language, word, meanings = line.rstrip("\n").split("\t")
+                meanings = meanings.split("|")
+                if language not in INDIAN:
+                    self.latin.setdefault(word, {}).setdefault(language, []).extend(meanings)
+                    continue
                 # Scholars write the sound CH as C.
-                table, key = (self.said, indian_sound(re.sub("c(?!h)", "ch", word))) if language in INDIAN else (self.latin, word)
-                table.setdefault(key, {}).setdefault("Indian" if language in INDIAN else language, []).extend(meanings.split("|"))
+                for key in {indian_sound(re.sub("c(?!h)", "ch", w)) for w in {word} | (tamil_voiced(word) if language == "Tamil" else set())}:
+                    self.said.setdefault(key, {}).setdefault("Indian", []).extend(meanings)
+                if language == "Urdu" and len(written(word)) > 1:
+                    self.urdu.setdefault(written(word), []).extend(meanings)
         self.bare = {}
         for key, found in self.said.items():
             self.bare.setdefault(bare(key), []).append(found)
 
     def entries(self, word):
         """{language: meanings} for a word as written, or as an Indian word is said."""
+        if ARABIC.search(word):
+            found = self.urdu.get(written(word))
+            return {"Indian": found} if found else {}
         if not word.isascii():
             from indic_matching.sounds import fine_keys, script_of
             keys = list(fine_keys(word)) if script_of(word) != "latn" else []
         else:
-            keys = [indian_sound(word)] if len(word) > 3 else []
+            keys = [indian_sound(word)] if len(word) > 2 else []
         out = dict(self.latin.get(word, {}))
         for key in keys:
             out.update(self.said.get(key, {}))
@@ -163,10 +190,11 @@ class Translated(NameMatcher):
 
 @lru_cache(maxsize=None)
 def kinds(word):
-    """What a word is a kind of, one step up, for its first senses: BULL and COW are cattle, RED and PINK are colours."""
+    """What a word is a kind of, up to three steps up, for its first senses: BULL and COW are cattle, RED and PINK are colours."""
     from nltk.corpus import wordnet
     base = wordnet.morphy(word)
-    return {h for s in wordnet.synsets(base, "n")[:2] for h in s.hypernyms() if h.min_depth() > 4} if base else set()
+    up = lambda sense: sense.closure(lambda s: s.hypernyms(), depth=3)
+    return {h for s in wordnet.synsets(base, "n")[:3] for h in up(s) if h.min_depth() > 4} if base else set()
 
 
 class SamePattern(NameMatcher):
