@@ -49,3 +49,10 @@ with `fit` and `search` in `SearchAdapter`. Then add it to the list in `run.main
 
 A new test set is a folder with `marks.jsonl`, `pairs.jsonl` and images; see
 `suite.py`.
+
+## More name matchers
+
+`name_matchers.py` holds one matcher per idea (spelling, sound, meaning, lettering, shared
+words), and `learned_matcher.py` two that are trained on known conflicts. They follow the
+interface above but are not in `run.main` yet. `embed_names.py` makes the vectors that the
+meaning matchers read. The matcher for Indian languages needs `indic_matching` on the path.

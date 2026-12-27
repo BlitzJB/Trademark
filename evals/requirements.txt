@@ -13,3 +13,8 @@ open_clip_torch
 phonetics
 nltk
 python-Levenshtein
+# name_matchers.py, learned_matcher.py and embed_names.py
+numba
+panphon
+espeakng-loader
+sentence-transformers
