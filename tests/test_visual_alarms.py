@@ -9,6 +9,7 @@ from evals.visual_alarms.common import fingerprint
 from evals.visual_alarms.describe import busy
 from evals.visual_alarms.details import points, shared, turns
 from evals.visual_alarms.figures import figure_views, read
+from evals.visual_alarms.packs import CUTOFF as PACK_CUTOFF, PackLook, pack_scores, run as run_packs
 from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, same_object, same_thing_check, spread
 from evals.visual_alarms.views import pieces, plain, plain_views, square, views, windows
 
@@ -175,3 +176,49 @@ def test_the_same_rare_thing_on_the_same_goods_scores_and_on_other_goods_does_no
     assert score("a", "b") > score("b", "c") >= 0
     assert score("a", "b", two=(25,)) == 0 and score("a", "b", two=()) == score("a", "b")
     assert np.isnan(score("a", "nothing listed"))
+
+
+def test_two_packs_must_be_closer_to_each_other_than_to_other_packs():
+    rng = np.random.default_rng(0)
+    unit = lambda x: x / np.linalg.norm(x, axis=-1, keepdims=True)
+    usual = rng.normal(size=64) * 3  # what every pack has in common
+    past, ours = unit(usual + rng.normal(size=(100, 64))), rng.normal(size=64)
+    client, copy, other = unit(usual + ours)[None], unit(usual + ours + 0.3 * rng.normal(size=64))[None], unit(usual + rng.normal(size=64))[None]
+    assert (client @ other.T).item() > 0.8  # alike in themselves
+    assert pack_scores(client, copy, past).item() > PACK_CUTOFF > pack_scores(client, other, past).item()
+    with pytest.raises(SystemExit):
+        pack_scores(client, copy, past[:5])
+
+
+def pack_look(monkeypatch, classes=(30,), declared=()):
+    """The alarm on made-up marks: p1 and p2 are the same pack, l1 and l2 the same logo and nearly that pack, "word" has no picture."""
+    pack, logo = '{"type": "pack or label"}', '{"type": "symbol and words"}'
+    look = PackLook.__new__(PackLook)
+    look.said, look.declared = {"p1": pack, "p2": pack, "l1": logo, "l2": logo}, set(declared)
+    look.scores = lambda clients, applications: np.full((len(clients), len(applications)), PACK_CUTOFF + 1)
+    monkeypatch.setattr("evals.visual_alarms.packs.PackLook", lambda data: look)
+    data = Data.__new__(Data)
+    data.marks = {k: Mark(k, k, None, frozenset(classes if k == "p2" else [30])) for k in ("p1", "p2", "l1", "l2")} | {"word": Mark("word", None, "ACME")}
+    data.pairs = [{"pair_id": f"{c}/{a}", "client_id": c, "application_id": a} for c in ("p1", "l1", "word") for a in ("p2", "l2", "word")]
+    data.watch, data.week = [data.marks[k] for k in ("p1", "l1", "word")], [data.marks[k] for k in ("p2", "l2", "word")]
+    pairs, week = run_packs(data)
+    return {p: (tripped, reason) for p, _, tripped, _, reason in pairs}, [(c, a) for c, a, _, _ in week]
+
+
+def test_the_pack_alarm_speaks_when_either_picture_is_a_pack_and_says_why_not(monkeypatch):
+    pairs, week = pack_look(monkeypatch)
+    assert pairs["p1/p2"] == pairs["p1/l2"] == pairs["l1/p2"] == (1, "")
+    assert pairs["l1/l2"] == ("na", "neither picture is a pack") and pairs["word/p2"][0] == pairs["p1/word"][0] == "na" and pairs["word/p2"][1]
+    assert week == [("l1", "p2"), ("p1", "l2"), ("p1", "p2")]
+
+
+def test_a_client_record_that_says_pack_wins_over_the_vision_model(monkeypatch):
+    pairs, week = pack_look(monkeypatch, declared=["l1"])
+    assert pairs["l1/l2"] == (1, "") and ("l1", "l2") in week
+
+
+def test_the_pack_alarm_leaves_other_goods_alone_but_not_unknown_goods(monkeypatch):
+    pairs, week = pack_look(monkeypatch, [7])
+    assert pairs["p1/p2"] == (0, "other goods") and ("p1", "p2") not in week
+    pairs, week = pack_look(monkeypatch, [])
+    assert pairs["p1/p2"] == (1, "") and ("p1", "p2") in week

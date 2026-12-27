@@ -135,6 +135,58 @@ are cut to their left third, and what matches is largely the cut triangle.
 6. **Strictness** is otherwise one number for all checks: how often a neutral client mark may trip the check in a neutral
    week. The cut-offs follow from it and from journal issue 2291 alone. The cases never set a cut-off.
 
+## One more alarm: same pack look
+
+`packs.py` compares a client's pack with a new mark's picture, under any name. To the alarms above, any two packs look alike,
+because they are measured against logos in general. This one measures both against the 30 most similar packs among the 106 in journal
+issue 2291. It speaks when either picture is a pack and the goods classes overlap or are unknown. It uses the PE-Core
+vectors and the `symbol` layer already saved, so there is no new model. It has its own results folder and changes no other alarm.
+
+| | Same pack look | The alarms above |
+|---|---|---|
+| Court disputes over packs, not used to build it: claims caught, client records marked as packs | 61 of 61 | 61 of 61 |
+| ... when the vision model alone decides what is a pack | 56 | |
+| ... with the other side's picture relit, black and white, cropped, recoloured or slanted | 59 or 60 | not run |
+| Unrelated packs in the same class that trip, between court photographs | 13% | 43%, slightly less since |
+| ... between journal pictures, the normal use | 2.7% | not run |
+| Trips per client with a pack, a real week, same class | 0.6 (most 6) | |
+| Open part, all alarms together, first records | 726 of 741 | 726 of 741 |
+| Flags per client a week, all alarms, before / after the flag filter | 48.3 / 29.6 | 48.3 / 29.6 |
+
+It adds no catch and no flag on the open part: each of its 6 weekly flags there was flagged already. Its use is as a second,
+more telling opinion on packs, and as a safety net for copies the others may miss.
+
+**Why the cut-off is not from the journal.** Photographs in court papers resemble each other about five times more often than journal
+packs do, so a cut-off from the journal alone makes any check look nearly perfect. This one, 3.0, lets through 5% of the mismatched pairs among 25
+open pack disputes. The 61 claims were not used for it, but they were seen before two simplifications (no colour, one
+reference issue instead of twelve), so they are not a blind test of those.
+
+**The older alarms were not made stricter on packs.** Asking pack pairs to reach a floor on this score as well loses no known conflict, but
+it saves at most 0.6 flags a client a week after the filter. It would silence a client's emblem on a differently designed pack: of 140 built
+pairs of packs that share only an emblem, the mildest floor silences 32 and the strictest 129. The mildest saves 0.05 flags.
+
+**Mark client packs at intake** with `"pack": true` in the client's record. The vision model calls 6 of the 61 clients' packs "symbol and
+words", so an unmarked one is judged only if the model sees a pack on the other side, which brings back one of the six. That side adds no flag
+for the 100 usual clients. With no rule at all, logos are compared with logos, which adds 1.8 flags a client a week after the filter.
+
+**It finds packs pictured like the original, not every copied look.** A reviewer altered only the applicant's pictures in the 61 claims. With
+the middle of the front, the pack cut out on white, or grey it still catches 59 to 61. Redrawn in seven flat colours it catches 47, as a line drawing 41,
+and flat, cropped and with stronger colours 29. These stand-ins are harsher than a designer's artwork, so they show a direction, not a rate.
+A low score therefore says nothing, and must never be used to drop another alarm's flag.
+The older alarms, all of them run, catch 55 flat copies, 52 line drawings and 43 of the flat crops. This alarm adds one to each, so redrawn
+packs remain a gap that it does not close.
+
+**A client needs every pack design on file.** Across court orders, one order's picture of the client's pack still trips against another order's
+picture of the copy for five of six brands. For the sixth it does not, because the client's two pack designs differ.
+
+The 106 packs are few: with random sets of 60 the rate of unrelated trips went from 13% to 26%, while the catch stayed the same.
+
+Tried and left out: colour and layout signatures (no gain, and worse on black and white or recoloured copies), a layer trained
+on owners with several packs (it learns the house brand), a pack finder for the new mark. Not covered: a copied pack filed as
+flat artwork has no confirmed case in any test, and a copy that is never filed cannot be found in a journal.
+
+    python -m evals.visual_alarms.packs --out results/pack-look      # 10 seconds
+
 ## Universal models: is drawing the name first still needed?
 
 One check each, at strictness 1, real conflicts caught (trips per client a week). "Fed" means the typed name goes
