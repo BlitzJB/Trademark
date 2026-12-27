@@ -17,12 +17,13 @@ from .train import layer
 # alarm: {check: kinds it judges}; I is a picture, T a typed name, client first.
 # model+safety and model+symbol are the two small trained layers in train.py.
 ALARMS = {
-    "same picture": {"pel+safety whole": ["II"], "so384+safety whole": ["II"], "so384+symbol plain-whole": ["II"], "qwen2b whole": ["II"]},
+    "same picture": {"pel+safety whole": ["II"], "so384+safety whole": ["II"], "so384+symbol plain-whole": ["II"], "qwen8b whole": ["II"], "gemma whole": ["II"]},
     "shared piece of a picture": {"pel+symbol plain-piece": ["II"], "pel+symbol piece-piece": ["II"], "pel+symbol drawing-in-whole": ["II"], "pel+symbol crop": ["II"]},
-    "picture idea in words": {"idea+qwen2b pic": ["II"]},
-    "typed name against logo": {"pel name-raw": ["TI", "IT"], "so384 name-logo": ["TI", "IT"], "qwen2b name-raw": ["TI", "IT"]},
+    "picture idea in words": {"idea+gemma pic": ["II"]},
+    "typed name against logo": {"pel name-raw": ["TI", "IT"], "so384 name-logo": ["TI", "IT"], "qwen8b name-raw": ["TI", "IT"], "gemma name-raw": ["TI", "IT"]},
     "typed names, drawn": {"pel+safety whole": ["TT"], "so384+safety whole": ["TT"]},
-    "typed names, not drawn": {"pel name-raw": ["TT"], "pel name-logo": ["TT"], "so384 name-logo": ["TT"], "qwen2b name-raw": ["TT"]},
+    "typed names, not drawn": {"pel name-raw": ["TT"], "pel name-logo": ["TT"], "so384 name-logo": ["TT"],
+                               "qwen8b name-raw": ["TT"], "qwen8b name-logo": ["TT"], "gemma name-raw": ["TT"], "gemma name-logo": ["TT"]},
 }
 
 
