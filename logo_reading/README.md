@@ -37,7 +37,7 @@ never treat it as one without a name.
 The raw answers of every reader are in the project files, `logo-reading/readers/`,
 so everything after the GPU step repeats without a GPU. The A40 run of six models over
 about 5,000 logos cost about $0.47. `job.py` is a tidied copy of the script used in that
-run, with the same prompt and settings; the tidied copy has not itself been run on a GPU.
+run, with the same prompt and settings. It has since read 32 corrected pictures with vLLM 0.36.0, none failed.
 
 ## What each name is passed on as
 
@@ -106,8 +106,9 @@ compare readers, not to predict matching (`score_readers.py`).
   corpus and 0 among 5,173 real applications. It costs nothing, but has caught only the case it was
   written for.
 - **Size split** (OCBERG with a large OCB): fired on 7 of 1,030 corpus logos and helped
-  none. It does not generalise. It is only in `LogoReader`; the main reader does
-  not see OCB in OCBERG.
+  none. It does not generalise, and is only in `LogoReader`. The main reader reads the
+  filing's picture as both Ocberg and Ocb, so `logoread-same` trips against OCB. On the copy
+  printed in the court order it does not see OCB.
 
 ### Not tested
 
