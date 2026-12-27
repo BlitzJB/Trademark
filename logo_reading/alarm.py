@@ -9,7 +9,8 @@
                      each other, as in WQVV and WOW
 
 Every picture must have been read. A picture with no reading, a failed one, or one marked
-as having text but no names stops the run, unless its id is given to --allow-unread.
+as having text but no names stops the run, unless its id is given to --allow-unread. Pairs with such
+a picture that do not trip are written as na, with the reason.
 
 Only pairs with a picture on at least one side are judged; typed pairs belong to the name alarms.
 """
@@ -32,16 +33,17 @@ def rows(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
-def check_read(pictures: list[str], read: dict[str, dict], allowed: set[str]) -> None:
-    """Stop if a picture was not read: its pairs would look like ones that did not trip."""
+def check_read(pictures: list[str], read: dict[str, dict], allowed: set[str]) -> set[str]:
+    """The allowed pictures that were not read. Stops at any other, since its pairs would look judged."""
     unread = []
     for mark in pictures:
         reading = read.get(mark)
         if reading is None or reading["status"] == "failed" or (reading["status"] == "text") != bool(reading["names"]):
             unread.append(mark)
-    unread = sorted(set(unread) - allowed)
-    if unread:
-        raise SystemExit(f"{len(unread)} pictures have no usable reading, for example {', '.join(unread[:5])}. Nothing was written.")
+    refused = sorted(set(unread) - allowed)
+    if refused:
+        raise SystemExit(f"{len(refused)} pictures have no usable reading, for example {', '.join(refused[:5])}. Nothing was written.")
+    return set(unread)
 
 
 def name_sets(mark: dict, reading: dict | None) -> tuple[set[str], set[str]]:
@@ -81,8 +83,11 @@ def main() -> None:
     week_marks = rows(a.week)
     folders = [a.corpus / d / f"clients-{a.part}.jsonl" for d in ("background", "background-copy")]
     clients = rows(next(p for p in folders if p.exists()))
+    corrected = a.corpus / "background" / "clients-corrected.jsonl"
+    if a.part == "open" and corrected.exists():
+        clients += rows(corrected)
     allowed = set(a.allow_unread)
-    check_read([i for i, m in marks.items() if m["image"]], read, allowed)
+    unread = check_read([i for i, m in marks.items() if m["image"]], read, allowed)
     check_read([Path(c["image"]).stem for c in clients if c["image"]], read, allowed)
     check_read([m["id"] for m in week_marks if m["image"]], week_read, allowed)
     a.out.mkdir(parents=True, exist_ok=True)
@@ -90,12 +95,17 @@ def main() -> None:
     sets = {i: name_sets(m, read.get(i)) for i, m in marks.items()}
     with open(a.out / f"{a.part}-pairs.csv", "w", newline="", encoding="utf-8") as f:
         out = csv.writer(f)
-        out.writerow(["pair_id", "alarm", "tripped", "score"])
+        out.writerow(["pair_id", "alarm", "tripped", "score", "reason"])
         for pair in rows(a.corpus / a.part / "pairs.jsonl"):
             c, d = pair["client_id"], pair["application_id"]
             if marks[c]["image"] or marks[d]["image"]:
                 result = judge(sets[c], sets[d])
-                out.writerows([pair["pair_id"], n, int(n in result), round(result.get(n, 0), 3)] for n in ALARMS)
+                missing = ", ".join(sorted({c, d} & unread))
+                for n in ALARMS:
+                    if n in result or not missing:
+                        out.writerow([pair["pair_id"], n, int(n in result), round(result.get(n, 0), 3), ""])
+                    else:
+                        out.writerow([pair["pair_id"], n, "na", "", f"picture not read: {missing}"])
 
     week = [(m, name_sets(m, week_read.get(m["id"]))) for m in week_marks]
     with open(a.out / f"{a.part}-week.csv", "w", newline="", encoding="utf-8") as f:

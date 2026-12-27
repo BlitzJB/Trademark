@@ -130,3 +130,11 @@ def test_whole_run_writes_the_expected_trips(tmp_path, monkeypatch):
     assert [(r["pair_id"], r["alarm"]) for r in pairs if r["tripped"] == "1"] == [("c1a1", "logoread-same")]
     week = list(csv.reader(open(out / "open-week.csv", encoding="utf-8")))[1:]
     assert week == [["k1", "w1", "logoread-glance", "1.0"], ["k2", "w2", "logoread-same", "1.0"]]
+
+    write("names-open.jsonl", [])
+    with pytest.raises(SystemExit):
+        alarm.main()
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--allow-unread", "a1"])
+    alarm.main()
+    pairs = list(csv.DictReader(open(out / "open-pairs.csv", encoding="utf-8")))
+    assert {(r["tripped"], r["reason"]) for r in pairs} == {("na", "picture not read: a1")}

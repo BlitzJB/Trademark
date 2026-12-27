@@ -40,7 +40,7 @@ about 5,000 logos cost about $0.47. `job.py` is a tidied copy of the script used
 run, with the same prompt and settings. It has since read 32 corrected pictures with vLLM 0.36.0, none failed.
 
 The alarm step stops, and writes nothing, if any picture has no usable reading. Name the
-ids you accept as unread with `--allow-unread`.
+ids you accept as unread with `--allow-unread`; their pairs are written as `na` with the reason.
 
 ### Frozen inputs for the held-out run
 
