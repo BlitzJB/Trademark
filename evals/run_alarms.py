@@ -1,11 +1,12 @@
 """Run every name alarm on a labelled part of the failure corpus and on a real journal week.
 
     python -m evals.run_alarms --models DIR --corpus DIR --week SUITE_DIR --out DIR [--part open]
-        [--readings FILE.jsonl ...] [--budgets 2,0.2 4,1]
+        [--readings FILE.jsonl ...] [--budgets 2,0.2 4,1] [--accept-failed FILE] [--more-clients FILE.jsonl ...]
     python -m evals.run_alarms --models DIR --calibrate [--budgets 2,0.2 4,1]
 
 Every name goes against every name. A mark can have several names: the typed one, each of several
-joined by " + ", and whatever a logo reader read. The best of them counts. Smaller lines in an
+joined by " + ", whatever a logo reader read, and for a client the names listed under "also" in its
+record: sub-brands, what its picture shows, and family stems written MC- or -PE. The best of them counts. Smaller lines in an
 application's logo (a tagline, or the brand beside its initials) go to the LINE_ALARMS only.
 
 Cut-offs. Each alarm may give BUDGET false trips a week per client name, as measured on --models
@@ -16,18 +17,24 @@ DIR/journal-names.json, names from journal issues other than the test week. It t
 --calibrate works out the shared cut-offs again and saves them; it never looks at the corpus.
 
 Writes OUT/<budgets>/pairs.csv and week.csv in the format of the corpus's score.py. The score
-column is the alarm's score divided by its cut-off, so 1 or more trips. OUT/coverage.csv says for
-every mark and alarm whether it was judged, could not be judged (and why), or failed. A picture that
-no reader has read, or that a reader failed on, is a failure: the run then ends with an error,
-because a missed conflict would otherwise look like no conflict. --allow-failed turns that off.
+column is the alarm's score divided by its cut-off, so 1 or more trips. Each trip also names the two
+names that set it off, where each came from (typed, listed, or the reader's role), and what they share.
+A pair the alarm could not judge has "na" for tripped, and the reason. OUT/coverage.csv says for every mark and alarm whether it was judged, could not be judged (and why),
+or failed.
+
+A run fails, and leaves its results in files ending in .failed, when
+  - a picture has no reading or a failed one, because a missed conflict would then look like no
+    conflict. --accept-failed takes a file of mark ids, one a line, that may fail; or
+  - an alarm does not catch the conflict planted for it (PLANTS in alarms.py), as with an empty word list.
 
 DIR holds journal-names.json, calibration-clients.json, cutoffs.json, learned.pt, map.npy and
 vectors/ (names.json and embeddinggemma-2.npy). Names without a vector are embedded and added,
-with the model in --embedder.
+with the model in --embedder; --alarms can leave out the alarms that need vectors.
 """
 import argparse
 import csv
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -36,7 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .alarms import SameIdea, SplitWords, TwoWordIdea, latin, name_alarms
+from .alarms import PLANTS, SameIdea, SplitWords, TwoWordIdea, is_stem, latin, name_alarms
 from .matchers import compact, normalise
 from .name_matchers import SavedVectors, Vectors, _embedded_names, drawn_names, embedding_key
 from .suite import Mark
@@ -45,7 +52,10 @@ APPLICATIONS_A_WEEK = 5173
 KEPT = 300                                  # closest earlier journal names kept per client
 NETS = ("safety net: tuned embeddings", "safety net: trained on conflicts", "meaning")
 # These hardly ever fire on English names, so a budget alone would let any faint score through.
-FLOOR = {"meaning: Indian words": 0.5, "meaning: two-word ideas": 0.6, "Indian scripts: said aloud": 0.65}
+FLOOR = {"meaning: Indian words": 0.5, "meaning: two-word ideas": 0.6, "Indian scripts: said aloud": 0.65, "family stem": 0.5}
+EMBEDDED = NETS + ("meaning: shared word",)    # alarms that need the saved vectors and trained weights
+# Narrow alarms that get at least this budget: a little under it, real likenesses were just missed (AROKYA / AAROGYA).
+AT_LEAST = {"Indian scripts": 0.5}
 LINE_ALARMS = ("spelling: letters", "spelling: runs", "lookalike: capitals")
 COMMON = 5                                  # a word in this many journal names says nothing by itself
 PROMPT = "task: sentence similarity | query: "
@@ -57,9 +67,21 @@ def read(path):
 
 
 def names_of(mark, readings, kind="names"):
-    typed = [n.strip() for n in (mark["text"] or "").split(" + ")] if kind == "names" else []
-    read_out = (reading_of(mark, readings) or {}).get(kind, [])
-    return [n for n in dict.fromkeys(typed + read_out) if compact(n)]
+    return list(named(mark, readings)) if kind == "names" else [n for n in dict.fromkeys((reading_of(mark, readings) or {}).get(kind, [])) if compact(n)]
+
+
+def named(mark, readings):
+    """{name: where it came from}: typed, listed by the client, or the role the logo reader gave it."""
+    entry = reading_of(mark, readings) or {}
+    found = [(n.strip(), "typed") for n in (mark["text"] or "").split(" + ")]
+    found += [(n, entry.get("roles", {}).get(n, "read")) for n in entry.get("names", [])]
+    # Only a listed name can be a family stem.
+    found = [(n.strip("- ") if is_stem(n) else n, source) for n, source in found] + [(n, "listed") for n in mark.get("also") or []]
+    sources = {}
+    for name, source in found:
+        if compact(name):
+            sources.setdefault(name, source)
+    return sources
 
 
 def reading_of(mark, readings):
@@ -72,10 +94,12 @@ def load_readings(paths):
     found = {}
     for path in paths:
         for row in read(path):
-            entry = found.setdefault(str(row["id"]), {"names": [], "lines": [], "status": row["status"]})
+            entry = found.setdefault(str(row["id"]), {"names": [], "lines": [], "roles": {}, "status": row["status"]})
             named = [(re.sub(r"<[^>]*>", " ", n), role) for n, role in zip(row["names"] or [], row["role"] or [])]
             lines = [n for n, role in named if role == "other"]
             entry["names"] += [n for n, role in named if role != "other"]
+            for n, role in named:
+                entry["roles"].setdefault(n, role)
             entry["lines"] += lines + [" ".join(n for n in lines if len(n.split()) == 1)]
     return found
 
@@ -87,9 +111,9 @@ def telling(line, common):
 
 
 def all_alarms(models):
+    """Every alarm. Opens the saved vectors, so only after embed_missing."""
     import torch
     from .learned_matcher import BUCKETS, SIZE, Learned, Tuned
-    from .name_matchers import Indic
     vectors = SavedVectors(models / "vectors", "embeddinggemma-2")
     learned = Learned("safety net: trained on conflicts")
     learned.model = torch.nn.ModuleDict({"runs": torch.nn.EmbeddingBag(BUCKETS, SIZE, mode="sum"),
@@ -97,14 +121,25 @@ def all_alarms(models):
     learned.model.load_state_dict(torch.load(models / "learned.pt"))
     tuned = Tuned("safety net: tuned embeddings", vectors)
     tuned.map = np.load(models / "map.npy")
-    return [m for _, m in name_alarms()] + [
-        Vectors("lookalike: drawn name", drawn_names), Indic("Indian scripts"), TwoWordIdea("meaning: two-word ideas"), Vectors("meaning", vectors),
-        SplitWords("meaning: shared word", SameIdea("", vectors), "best"), learned, tuned]
+    return plain_alarms() + [Vectors("meaning", vectors), SplitWords("meaning: shared word", SameIdea("", vectors), "best"), learned, tuned]
+
+
+def plain_alarms():
+    """The alarms that need no saved vectors or trained weights."""
+    from .name_matchers import Indic
+    return [m for _, m in name_alarms()] + [Vectors("lookalike: drawn name", drawn_names), Indic("Indian scripts"), TwoWordIdea("meaning: two-word ideas")]
 
 
 def embed_missing(names, models, embedder):
-    """Adds vectors for names, and for their single words, that have none."""
-    folder = models / "vectors"
+    """Adds vectors for names, and for their single words, that have none. One run at a time."""
+    import fcntl
+    with open(models / "vectors" / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _embed_missing(names, models / "vectors", embedder)
+
+
+def _embed_missing(names, folder, embedder):
+    SavedVectors(folder, "embeddinggemma-2")              # refuses a folder whose two files disagree
     known = json.loads((folder / "names.json").read_text(encoding="utf-8"))
     parted = SplitWords("", None, "best")
     parted.fit(names)
@@ -118,8 +153,11 @@ def embed_missing(names, models, embedder):
     model = SentenceTransformer(str(embedder), device="cpu", model_kwargs={"dtype": torch.bfloat16})
     new = model.encode([PROMPT + n for n in wanted], batch_size=128, convert_to_tensor=True, normalize_embeddings=True).float().numpy()
     old = np.load(folder / "embeddinggemma-2.npy")
-    np.save(folder / "embeddinggemma-2.npy", np.concatenate([old, new.astype(old.dtype)]))
-    (folder / "names.json").write_text(json.dumps(known + wanted, ensure_ascii=False), encoding="utf-8")
+    # Both are written in full first. A stop between the two renames leaves unequal counts, which SavedVectors refuses.
+    np.save(folder / "vectors.part.npy", np.concatenate([old, new.astype(old.dtype)]))
+    (folder / "names.part").write_text(json.dumps(known + wanted, ensure_ascii=False), encoding="utf-8")
+    os.replace(folder / "vectors.part.npy", folder / "embeddinggemma-2.npy")
+    os.replace(folder / "names.part", folder / "names.json")
     _embedded_names.cache_clear()
 
 
@@ -128,15 +166,25 @@ def in_latin(name):
     return len(letters) >= 2 and all(c.isascii() or "LATIN" in unicodedata.name(c, "") for c in letters)
 
 
-def cannot_judge(alarm, name):
+def cannot_judge(alarm, name, client=False):
     """Why this alarm leaves a name alone, or None."""
     size = len(compact(name))
+    if client and is_stem(name) != (alarm == "family stem"):
+        return "a family stem" if is_stem(name) else "no family stem listed"
     if size < 1:
         return "no name"
     if alarm.startswith(("main word", "sound")) and size < 3 or alarm != "short code" and size < 2:
         return "too short: left to the short code alarm"
     if alarm.startswith("lookalike") and not in_latin(name):
         return "not in Latin letters"
+
+
+def why_unjudged(alarm, clients, applications):
+    """Why an alarm cannot judge a pair with these client names and [(application name, is it a smaller line)], or None."""
+    names = [n for n, line in applications if alarm in LINE_ALARMS or not line] or [""]
+    for side, reasons in (("client", [cannot_judge(alarm, n, client=True) for n in clients]), ("application", [cannot_judge(alarm, n) for n in names])):
+        if None not in reasons:
+            return f"{side}: {reasons[0]}"
 
 
 def places(names, start=0):
@@ -152,7 +200,7 @@ def tails_of(alarm, names, right, past, visit=None):
     """Scores names against right in blocks. Keeps each name's closest of the first `past` places, and shows visit every block."""
     clients = [Mark(str(i), n) for i, n in enumerate(names)]
     alarm.prepare(right)
-    skip = np.array([bool(cannot_judge(alarm.name, n)) for n in names])
+    skip = np.array([bool(cannot_judge(alarm.name, n, client=True)) for n in names])
     skip_right = np.array([bool(cannot_judge(alarm.name, m.text)) for m in right])
     tails = []
     for start in range(0, len(clients), 300):
@@ -167,7 +215,7 @@ def tails_of(alarm, names, right, past, visit=None):
 
 
 def budget_for(alarm, budgets):
-    return budgets[0] if alarm in NETS else budgets[1]
+    return budgets[0] if alarm in NETS else max(budgets[1], AT_LEAST.get(alarm, 0))
 
 
 def shared_cut_off(tails, budget, past):
@@ -181,6 +229,8 @@ def cut_offs(alarm, names, tails, budget, past, shared):
     own = tails[:, min(int(np.ceil(budget * past / APPLICATIONS_A_WEEK)), KEPT - 1)].copy()
     # The journal types no name in Indian letters, so such a client has no close earlier names to go by.
     own[[not in_latin(n) for n in names]] = np.inf
+    if f"{budget:g}" not in shared.get(alarm, {}):
+        raise SystemExit(f"cutoffs.json has no cut-off for '{alarm}' at a budget of {budget:g}: run --calibrate with it first")
     return np.maximum(np.minimum(shared[alarm][f"{budget:g}"], own), FLOOR.get(alarm, 1e-6))
 
 
@@ -205,10 +255,12 @@ def failure(mark, readings):
             return "picture not read"
         if found["status"] not in ("text", "no_text"):
             return f"reader status: {found['status']}"
+        if found["status"] == "text" and not any(map(compact, found["names"] + found["lines"])):
+            return "reader saw text but gave no name"
 
 
-def write_coverage(path, alarms, sides, readings):
-    """Returns how many marks failed."""
+def write_coverage(path, alarms, sides, readings, clients=()):
+    """Returns the ids of the marks that failed. clients: ids of the client marks among the pairs."""
     failed = set()
     with open(path, "w", encoding="utf-8", newline="") as f:
         out = csv.writer(f)
@@ -217,39 +269,49 @@ def write_coverage(path, alarms, sides, readings):
             for mark in marks:
                 wrong, names = failure(mark, readings), names_of(mark, readings)
                 if wrong:
-                    failed.add((side, mark["id"]))
+                    failed.add(str(mark["id"]))
                 for alarm in alarms:
-                    reasons = [cannot_judge(alarm.name, n) for n in names] or ["no name"]
+                    reasons = [cannot_judge(alarm.name, n, side == "client" or mark["id"] in clients) for n in names] or ["no name"]
                     judged = None in reasons
                     # A typed name can be judged even when its picture was not read, but the mark still counts as failed.
                     out.writerow([side, mark["id"], alarm.name, "failed" if wrong else "judged" if judged else "cannot judge",
                                   wrong or ("" if judged else reasons[0])])
-    return len(failed)
+    return failed
 
 
-def main():
+def main(build=None, plants=PLANTS, floors=None):
+    """build(models) gives another list of alarms that need no vectors, with a planted conflict and perhaps a floor for each."""
+    FLOOR.update(floors or {})
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", type=Path, required=True)
     for name in ("--corpus", "--week", "--out"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--part", choices=("open", "heldout"), default="open")
     parser.add_argument("--readings", nargs="*", default=[])
+    parser.add_argument("--more-clients", nargs="*", default=[], help="further client marks to run against the week")
     parser.add_argument("--budgets", nargs="+", default=["2,0.2"])
     parser.add_argument("--embedder", default="google/embeddinggemma-2")
     parser.add_argument("--calibrate", action="store_true")
-    parser.add_argument("--allow-failed", action="store_true")
-    parser.add_argument("--alarms", default="", help="only alarms with this in their name")
+    parser.add_argument("--accept-failed", type=Path, help="file of mark ids, one a line, whose picture may be unread")
+    parser.add_argument("--alarms", default="", help="only alarms with one of these, parted by commas, in their name")
     args = parser.parse_args()
     budgets = [tuple(map(float, b.split(","))) for b in args.budgets]
     journal = json.loads((args.models / "journal-names.json").read_text(encoding="utf-8"))
 
-    def chosen():                               # only after embed_missing: they open the saved vectors
-        return [a for a in all_alarms(args.models) if args.alarms in a.name]
+    def wanted(name):
+        return any(part.strip() in name for part in args.alarms.split(","))
+
+    vectors_needed = not build and any(map(wanted, EMBEDDED))
+
+    def chosen(names):
+        if vectors_needed:
+            embed_missing(names, args.models, args.embedder)
+        found = build(args.models) if build else all_alarms(args.models) if vectors_needed else plain_alarms()
+        return [a for a in found if wanted(a.name)]
 
     if args.calibrate:
         usual = json.loads((args.models / "calibration-clients.json").read_text(encoding="utf-8"))
-        embed_missing(usual + journal, args.models, args.embedder)
-        return calibrate(chosen(), args.models, journal, budgets)
+        return calibrate(chosen(usual + journal), args.models, journal, budgets)
     if not (args.corpus and args.week and args.out):
         parser.error("--corpus, --week and --out are needed, except with --calibrate")
 
@@ -257,7 +319,7 @@ def main():
     common = {w for w, n in Counter(w for name in journal for w in set(normalise(name).split())).items() if n >= COMMON}
     marks = {m["id"]: m for m in read(args.corpus / args.part / "marks.jsonl")}
     week_marks = read(args.week / "marks.jsonl")
-    portfolio_marks = read(args.corpus / "background" / f"clients-{args.part}.jsonl")
+    portfolio_marks = read(args.corpus / "background" / f"clients-{args.part}.jsonl") + [m for f in args.more_clients for m in read(f)]
     all_pairs = read(args.corpus / args.part / "pairs.jsonl")
 
     def application(mark):
@@ -265,6 +327,8 @@ def main():
         names = names_of(mark, readings)
         return [(n, False) for n in names] + [(n, True) for n in names_of(mark, readings, "lines") if n not in names and telling(n, common)]
 
+    # One known conflict for every alarm, after all the other names, so that nothing else moves.
+    planted = [p for name, p in plants.items() if wanted(name)]
     clients_of = {p["client_id"]: names_of(marks[p["client_id"]], readings) for p in all_pairs}
     right_of = {p["application_id"]: application(marks[p["application_id"]]) for p in all_pairs}
     pairs = [p for p in all_pairs if clients_of[p["client_id"]] and right_of[p["application_id"]]]
@@ -273,8 +337,8 @@ def main():
 
     # One list of names a side. Pairs, portfolio and week keep the places of their names.
     in_pairs = list(dict.fromkeys(p["client_id"] for p in pairs)), list(dict.fromkeys(p["application_id"] for p in pairs))
-    client_names, client_first = places([c[1] for c in portfolio] + [clients_of[i] for i in in_pairs[0]])
-    right_flat, right_first = places([[(n, False)] for n in journal] + [w[1] for w in week] + [right_of[i] for i in in_pairs[1]])
+    client_names, client_first = places([c[1] for c in portfolio] + [clients_of[i] for i in in_pairs[0]] + [[c for c, _ in planted]])
+    right_flat, right_first = places([[(n, False)] for n in journal] + [w[1] for w in week] + [right_of[i] for i in in_pairs[1]] + [[(a, False) for _, a in planted]])
     right_names, is_line = [n for n, _ in right_flat], np.array([line for _, line in right_flat])
     client_at = {i: client_first[len(portfolio) + n] for n, i in enumerate(in_pairs[0])}
     right_at = {i: right_first[len(journal) + len(week) + n] for n, i in enumerate(in_pairs[1])}
@@ -284,29 +348,44 @@ def main():
     owner_w = np.repeat(np.arange(len(week)), [len(w[1]) for w in week])
     these = slice(len(journal), len(journal) + len(owner_w))
     print(f"{len(pairs)} pairs with a name on both sides; {len(client_names)} client names x {len(right_names)} names", flush=True)
-    embed_missing(client_names + right_names, args.models, args.embedder)
-    alarms = chosen()
+    alarms = chosen(client_names + right_names)
+    without = [a.name for a in alarms if a.name not in plants]
+    if without:
+        parser.error(f"no planted conflict for {without}")
+    place = {name: (client_first[-1] + n, right_first[-1] + n) for n, name in enumerate(n for n in plants if wanted(n))}
+    unjudged = [p for p in all_pairs if not (clients_of[p["client_id"]] and right_of[p["application_id"]])]
+    source_c = [s for m in portfolio_marks for s in named(m, readings).values()] + [s for i in in_pairs[0] for s in named(marks[i], readings).values()]
+    source_w = [named(m, readings).get(n, "other") for m in week_marks for n, _ in application(m)]
+    source_p = {right_at[i] + k: named(marks[i], readings).get(n, "other") for i in in_pairs[1] for k, (n, _) in enumerate(right_of[i])}
 
     args.out.mkdir(parents=True, exist_ok=True)
     sides = {"client": portfolio_marks, "week": week_marks,
              "pairs": [marks[i] for i in dict.fromkeys(i for p in all_pairs for i in (p["client_id"], p["application_id"]))]}
-    failed = write_coverage(args.out / "coverage.csv", alarms, sides, readings)
+    failed = write_coverage(args.out / "coverage.csv", alarms, sides, readings, {p["client_id"] for p in all_pairs})
+    accepted = set(args.accept_failed.read_text(encoding="utf-8").split()) if args.accept_failed else set()
+    problems = [f"picture not read, or read without result: {i}" for i in sorted(failed - accepted)]
     shared = json.loads((args.models / "cutoffs.json").read_text())
-    files, writers = [], {}
+    files, writers, reasons = [], {}, ["client_name", "client_from", "application_name", "application_from", "shared"]
     for b in budgets:
         folder = args.out / f"{b[0]:g}-{b[1]:g}"
         folder.mkdir(parents=True, exist_ok=True)
-        opened = [open(folder / f, "w", encoding="utf-8", newline="") for f in ("pairs.csv", "week.csv")]
+        for f in ("pairs.csv", "week.csv"):
+            (folder / f).unlink(missing_ok=True)            # an earlier run's results must not pass for this one's
+        opened = [open(folder / f, "w", encoding="utf-8", newline="") for f in ("pairs.csv.failed", "week.csv.failed")]
         files += opened
         writers[b] = [csv.writer(f) for f in opened]
-        writers[b][0].writerow(["pair_id", "alarm", "tripped", "score"])
-        writers[b][1].writerow(["client_id", "application_id", "alarm", "score"])
+        writers[b][0].writerow(["pair_id", "alarm", "tripped", "score", "reason", *reasons])
+        writers[b][1].writerow(["client_id", "application_id", "alarm", "score", *reasons])
 
     right = [Mark(str(i), n) for i, n in enumerate(right_names)]
     for alarm in alarms:
         on_pairs, on_week = np.zeros(len(cells), np.float32), np.zeros((len(owner_c), len(owner_w)), np.float32)
 
+        planted_at, planted_score = place[alarm.name], [0.0]
+
         def visit(start, block):
+            if start <= planted_at[0] < start + len(block):
+                planted_score[0] = block[planted_at[0] - start, planted_at[1]]
             if alarm.name not in LINE_ALARMS:
                 block[:, is_line] = 0
             mine = (cells[:, 0] >= start) & (cells[:, 0] < start + len(block))
@@ -315,25 +394,42 @@ def main():
             if start < high:
                 on_week[start:high] = block[:high - start, these]
 
+        def reason(c, r):
+            """Which names set a trip off, for the agent that looks into it."""
+            r = int(r)
+            source = source_w[r - len(journal)] if r < len(journal) + len(owner_w) else source_p[r]
+            return client_names[c], source_c[c], right_names[r], source, alarm.why(client_names[c], right_names[r])
+
         tails = tails_of(alarm, client_names, right, len(journal), visit)
         for b in budgets:
             cut = cut_offs(alarm.name, client_names, tails, budget_for(alarm.name, b), len(journal), shared)
-            strength = np.zeros(len(pairs), np.float32)
-            np.maximum.at(strength, cells[:, 2], on_pairs / cut[cells[:, 0]])
-            writers[b][0].writerows((p["pair_id"], alarm.name, int(s >= 1), f"{s:.3f}") for p, s in zip(pairs, strength))
+            if planted_score[0] < cut[planted_at[0]]:
+                problems.append(f"alarm '{alarm.name}' at {b[0]:g},{b[1]:g} missed the conflict planted for it: {' / '.join(plants[alarm.name])}")
+            strength, best = np.zeros(len(pairs), np.float32), {}
+            blank = [""] * len(reasons)
+            for (c, r, n), s in zip(cells, on_pairs / cut[cells[:, 0]]):
+                if s > strength[n]:
+                    strength[n], best[n] = s, (c, r)
+            for n, (p, s) in enumerate(zip(pairs, strength)):
+                why_not = why_unjudged(alarm.name, clients_of[p["client_id"]], right_of[p["application_id"]])
+                row = ["na", "", why_not, *blank] if why_not else [int(s >= 1), f"{s:.3f}", "", *(reason(*best[n]) if s >= 1 else blank)]
+                writers[b][0].writerow([p["pair_id"], alarm.name, *row])
+            writers[b][0].writerows([p["pair_id"], alarm.name, "na", "", "no name on the " + ("application" if clients_of[p["client_id"]] else "client") + " side", *blank]
+                                    for p in unjudged)
             against = on_week / cut[:len(owner_c)][:, None]
             trips = {}
             for c, w in zip(*np.nonzero(against >= 1)):
                 key = portfolio[owner_c[c]][0], week[owner_w[w]][0]
-                trips[key] = max(trips.get(key, 0), against[c, w])
-            writers[b][1].writerows((*key, alarm.name, f"{s:.3f}") for key, s in trips.items())
+                trips[key] = max(trips.get(key, (0,)), (against[c, w], c, len(journal) + w))
+            writers[b][1].writerows((*key, alarm.name, f"{s:.3f}", *reason(c, r)) for key, (s, c, r) in trips.items())
         print(alarm.name, flush=True)
     for f in files:
         f.close()
-    if failed:
-        print(f"{failed} marks have a picture that was not read: see {args.out / 'coverage.csv'}", file=sys.stderr)
-        if not args.allow_failed:
-            sys.exit(1)
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        sys.exit(f"{len(problems)} problems: the results are not to be used")
+    for f in files:
+        os.replace(f.name, f.name.removesuffix(".failed"))
 
 
 if __name__ == "__main__":

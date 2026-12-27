@@ -92,7 +92,7 @@ def test_a_picture_nobody_read_counts_as_failed(tmp_path):
     marks = [{"id": "a", "text": None, "image": "a.png"}, {"id": "b", "text": None, "image": "b.png"}, {"id": "c", "text": "TATA", "image": None},
              {"id": "d", "text": None, "image": "d.png"}]
     readings = {"b": {"names": [], "lines": [], "status": "no_text"}, "d": {"names": [], "lines": [], "status": "failed"}}
-    assert write_coverage(tmp_path / "c.csv", [ALARMS["short code"]], {"week": marks}, readings) == 2
+    assert write_coverage(tmp_path / "c.csv", [ALARMS["short code"]], {"week": marks}, readings) == {"a", "d"}
     states = [r["state"] for r in csv.DictReader(open(tmp_path / "c.csv"))]
     assert states == ["failed", "cannot judge", "judged", "failed"]
 
