@@ -20,4 +20,6 @@ sentence-transformers
 opencv-python-headless
 # filing_alarms.py needs both, and the WordNet data: python -m nltk.downloader wordnet
 nltk
+# translations.py: how common a word is
+wordfreq
 pypinyin

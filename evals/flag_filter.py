@@ -35,8 +35,9 @@ from .run_alarms import read
 
 SAME_GOODS = "same goods, "                 # the same alarm at a looser cut-off, so not a second kind
 WEAK = "weak signs together"
-# Two alarms that read one model or one respelling see the same thing.
-SAME_KIND = {"safety net: tuned embeddings": "meaning", "sound: shared word, Indian accent": "sound: Indian accent"}
+# Two alarms that read one model, one respelling or one translation see the same thing.
+SAME_KIND = {"safety net: tuned embeddings": "meaning", "sound: shared word, Indian accent": "sound: Indian accent",
+             "meaning: gloss": "meaning: dictionary"}
 ENOUGH_ALONE = {"logo: same picture", "logo: shared piece of a picture", "logo: picture idea in words", "logoread-same"}
 SAME_CODE = 1000                            # "short code" scores far above this when both marks are the same code
 READ_FROM_LOGO = {"main", "indic", "second", "other"}

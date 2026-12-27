@@ -38,6 +38,7 @@ def test_unrelated_goods_need_two_kinds():
 def test_one_model_or_a_looser_cut_off_is_not_a_second_kind():
     far = {"ours": {5}, "theirs": {12}}
     assert rule(trip("meaning"), trip("safety net: tuned embeddings"), **far) == "unrelated goods"
+    assert rule(trip("meaning: dictionary"), trip("same goods, meaning: gloss"), **far) == "unrelated goods"
     assert rule(trip("main word: covered"), trip("same goods, main word: covered"), **far) == "unrelated goods"
 
 
