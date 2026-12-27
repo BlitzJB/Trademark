@@ -12,15 +12,15 @@ results folder, which takes the place of the old alarm's rows.
 
 ## Results
 
-Open corpus and journal 2292, 100 famous brands, after `flag_filter.py`, with the alarms as published on 27 December, 18:59 UTC. Two sets
-of glosses were written independently for the test names; 523 of 854 are word for word the same, and the second gives 3,033 flags
-and 51 alone.
+Open corpus and journal 2292, 100 famous brands, after `flag_filter.py`, with the alarms as published on 27 December, 18:59 UTC, and
+the filter's list of well-known marks on. Two sets of glosses were written independently for the test names; 523 of 854 are word for word the
+same, and the second gives 3,147 flags and 59 alone.
 
 | | Today | Dictionary alone | + Indian words | Glosses | Glosses + Indian words |
 |---|---|---|---|---|---|
-| Flags a week, 100 clients | 3,174 | 3,011 | 3,023 | 3,037 | 3,048 |
-| Flags with a translation alarm | 293 | 95 | 116 | 134 | 154 |
-| Flags resting on it alone | 195 | 29 | 40 | 55 | 65 |
+| Flags a week, 100 clients | 3,290 | 3,125 | 3,137 | 3,151 | 3,162 |
+| Flags with a translation alarm | 304 | 103 | 123 | 142 | 161 |
+| Flags resting on it alone | 206 | 37 | 48 | 63 | 73 |
 | Real conflicts caught, first records | 726 of 741 | 726 | 726 | 726 | 726 |
 | Real conflicts caught, corrected records | 733 of 741 | 733 | 733 | 733 | 733 |
 | Constructed conflicts caught | 381 of 381 | 381 | 381 | 381 | 381 |
@@ -29,21 +29,24 @@ The whole load falls by 4 to 5%, because most flags come from other alarms.
 
 ## Indian words, without a language model
 
-`build_indian_words.py` makes a list of Indian words in nine languages from free sources: 2 million translated sentences a language, two
-dictionaries, and spellings people really use. Dictionaries give a word once; names use any form of it, and spell it many ways.
+`build_indian_words.py` makes a list of Indian words in nine languages from free sources: about 2 million translated sentences a
+language, and spellings people really use. Dictionaries give a word once; names use any form of it, and spell it many ways.
 `--indian-words` adds the list. It can add trips, never take one away. A match that only this list shows needs 1.2 times the usual score.
 
-270 pairs that were fixed before the list was built, and scored once with the settings frozen, by the translation alarms alone on the same goods:
+270 pairs that were fixed before the first list was built, by the translation alarms alone on the same goods. They were scored once with a first
+list (179), and again after a review removed sentences and two dictionaries for their licences. No setting changed in between, but the pairs are no longer unseen:
 
 | | Today | Dictionary alone | + Indian words | Glosses | Glosses + Indian words |
 |---|---|---|---|---|---|
-| All | 141 of 270 | 132 | 179 | 179 | 203 |
-| Hindi, Tamil, Bengali, from a public word list | 67 of 150 | 61 | 95 | 97 | 112 |
-| Marathi, Telugu, Gujarati, Kannada, Malayalam, Punjabi, written by a model | 74 of 120 | 71 | 84 | 82 | 91 |
-| Mismatched pairs that trip, of 72,630 | not measured | 208 | 274 | 318 | 379 |
+| All | 141 of 270 | 132 | 182 | 179 | 205 |
+| Hindi, Tamil, Bengali, from a public word list | 67 of 150 | 61 | 99 | 97 | 114 |
+| Marathi, Telugu, Gujarati, Kannada, Malayalam, Punjabi, written by a model | 74 of 120 | 71 | 83 | 82 | 91 |
+| Mismatched pairs that trip, of 72,630 | not measured | 208 | 271 | 318 | 376 |
 
 **The free list finds as many Indian words as the language model, and the two find different ones.** It does not help with Portuguese, Spanish and the like:
 there the glosses still catch more (60 of 64 real disputes, against 49). These are pairs of single words, not disputes. No speaker checked them.
+
+The older 82 Indian pairs below go from 53 to 73 with the list, but some of them shaped its spelling rules, so that figure flatters it.
 
 Translation pairs from outside the corpus, by the translation alarms alone, same goods:
 
@@ -84,8 +87,7 @@ Without that help the new alarms still keep all 726 and 381, and lose one harmle
 ## Running it
 
 For the Indian words, add `--indian-words indian-words.tsv` to the last command below (8 GB of memory). A ready list is in the project files, under
-`eval/meaning-alarms/indian-words/`; how to build it is in `build_indian_words.py`.
-
+`eval/meaning-alarms/indian-words/`, with the word pairs learned from the sentences; how to build it is in `build_indian_words.py`.
 
 Install first: `wordfreq`, `nltk` with WordNet, and what `filing_alarms.py` needs. Without the first two, `tests/test_translations.py`
 is skipped, not failed. Run it after `filing_alarms` and `same_goods`, and before `flag_filter`.
@@ -112,7 +114,9 @@ translation alarms as one kind of evidence.
 - Names of famous brands cause many of the flags that remain: TATA means "goodbye", and nobody reads it so. Recording at intake
   what a client's name means to its buyers would fix this.
 
-Word meanings: Wiktionary contributors, CC BY-SA 4.0. Indian words: Alar, V. Krishna, and Olam, both ODbL 1.0; NLLB mined bitext, ODC-BY 1.0;
-Aksharantar, AI4Bharat, CC BY 4.0 and CC0. All allow commercial use with credit. ODbL and CC BY-SA also ask that a list made from them be shared
-under the same terms if it is given to others. The sentences were collected from the web, and their licence points to the terms of the
-original pages. Have a lawyer confirm both before the product ships.
+Word meanings: Wiktionary contributors, CC BY-SA 4.0. Indian words: NLLB mined bitext, ODC-BY 1.0; Aksharantar, AI4Bharat, CC BY 4.0 and CC0.
+All allow commercial use with credit. CC BY-SA also asks that a list made from it be shared under the same terms if it is given to others.
+NLLB binds its user to the terms of each original source, so only sentences from Common Crawl and ParaCrawl are used: XL-Sum forbids commercial
+use, and the terms of others are unclear. The owners of the crawled pages never gave a licence, and learning word pairs from their text is a
+question for a lawyer before the product ships. Two free dictionaries, Alar and Olam, are left out because the ODbL may ask to share the whole
+list once its results are shown to others. Leaving all this out cost no catches on the 270 pairs.
