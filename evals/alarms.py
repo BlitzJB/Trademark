@@ -1,0 +1,444 @@
+"""Separate name alarms, each looking for one kind of resemblance.
+
+An alarm is a matcher from name_matchers.py (scores over clients and applications).
+It trips when its own score passes its own cut-off, and one trip from any alarm is enough to
+send a pair on to be investigated. Scores of different alarms are never blended to
+decide a trip; the safety net is itself one alarm, built from several scores.
+"""
+import re
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+
+from .matchers import compact, normalise
+from .name_matchers import (Aligned, Compared, Grams, Inside, NameMatcher, Pronouncer, Vectors, Words, consonants,
+                            folded, framed, letter_costs, sound_costs, upper)
+
+# -- sound, the way names are respelt in India ---------------------------------------------
+
+INDIAN_SOUND = [(r"(?<=[aeiou])h(?=[^aeiou])", ""), (r"ph", "f"), (r"ck", "k"), (r"x", "ks"), (r"qu?", "k"), (r"c(?=[eiy])", "s"), (r"c(?!h)", "k"),
+                (r"ch+", "c"), (r"(?<=[bdgjklprst])h", ""), (r"w", "v"), (r"ee|ea|ie|ei", "i"),
+                (r"oo|ou", "u"), (r"au|aw|av(?![aeiou])", "o"), (r"y", "i"), (r"(.)\1+", r"\1"),
+                (r"(?<=[^aeiou])e$", ""), (r"(?<=[aeiou])h$", ""), (r"(.)\1+", r"\1")]
+
+
+def indian_sound(name, z="j"):
+    """One spelling for names that are said alike: PH/F, W/V, Z/J (or Z/S), EE/I, TH/T, doubled letters."""
+    words = []
+    for word in normalise(name).split():
+        word = word.replace("z", z)
+        for pattern, plain in INDIAN_SOUND:
+            word = re.sub(pattern, plain, word)
+        words.append(word)
+    return "".join(words) or compact(name)
+
+
+def s_for_z(name):
+    return indian_sound(name, "s")
+
+
+# -- lookalike letters from other alphabets -------------------------------------------------
+
+LATIN = str.maketrans("АВЕЗИЙКМНОРСТУХЬЯІЈЅΑΒΕΖΗΙΚΜΝΟΡΤΥΧΣΛаеиорсухягпѕіјαβεικνορτυω",
+                      "ABE3NNKMHOPCTYXBRIJSABEZHIKMNOPTYXEAaenopcyxrrnsijaBeikvoptuw")
+
+
+def latin(name):
+    """Greek and Cyrillic letters as the Latin ones they look like (И0VA is NOVA)."""
+    return (name or "").translate(LATIN)
+
+
+def seen(name):
+    return upper(latin(name))
+
+
+# -- a shared run of letters that few names have --------------------------------------------
+
+class RareRun(NameMatcher):
+    """The rarest unbroken run of letters both names contain (MANKIND / KINDPAN)."""
+    SHORTEST, LONGEST = 3, 12
+
+    def __init__(self, name, key=compact):
+        super().__init__(name)
+        self.key = key
+
+    def _runs(self, name):
+        text = self.key(name)[:40]
+        return {text[i:i + n] for n in range(self.SHORTEST, self.LONGEST + 1) for i in range(len(text) - n + 1)}
+
+    def fit(self, names):
+        self.total, self.where = len(names), {}
+        for i, name in enumerate(names):
+            for run in self._runs(name):
+                self.where.setdefault(run, []).append(i)
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            whole = max(1, len(self.key(name)))
+            for run in self._runs(name):
+                found = self.where.get(run)
+                if found:
+                    rare = np.log(self.total / len(found)) / np.log(self.total)
+                    # Long runs, and runs that make up most of the client's name, say more.
+                    score = rare * min(1, 0.4 + 0.1 * len(run)) * (0.5 + 0.5 * min(1, len(run) / whole))
+                    row[found] = np.maximum(row[found], score)
+        return out
+
+
+# -- short codes, initials and numbers ---------------------------------------------------------
+
+NUMBERS = {word: str(i) for words in (
+    "zero one two three four five six seven eight nine ten".split(),
+    "zero um dois tres quatro cinco seis sete oito nove dez".split(),
+    "shunya ek do teen char paanch chhe saat aath nau das".split(),
+    "〇 一 二 三 四 五 六 七 八 九 十".split()) for i, word in enumerate(words)}
+NUMBERS.update({"onze": "11", "doze": "12", "treze": "13", "quatorze": "14", "quinze": "15", "vinte": "20", "trinta": "30", "cem": "100",
+                "sette": "7", "quattro": "4", "due": "2", "uno": "1", "tres": "3", "quatre": "4", "sieben": "7",
+                "gyarah": "11", "barah": "12", "bees": "20", "pachas": "50", "sau": "100",
+                "thirteen": "13", "fourteen": "14", "fifteen": "15", "sixteen": "16", "eighteen": "18",
+                "i": "1", "ii": "2", "iii": "3", "iv": "4", "eleven": "11", "twelve": "12", "twenty": "20", "thirty": "30",
+                "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90",
+                "hundred": "100", "thousand": "1000", "first": "1", "second": "2", "third": "3", "1st": "1", "2nd": "2", "3rd": "3"})
+del NUMBERS["do"]          # "do" is far more often English or Portuguese than Hindi for two
+_GLUED = "|".join(sorted((w for w in NUMBERS if len(w) > 2), key=len, reverse=True))
+LITTLE = {"and", "e", "of", "the", "to", "de", "da", "do", "for", "n", "by"}
+
+
+def pieces(name):
+    """Words with numbers written as digits, and letters parted from digits (LIV52 -> liv 52)."""
+    text = re.sub(r"(?<=\w)[.'’](?=\w\b)", "", name or "")                     # D.C.M. and D'S stay whole
+    text = re.sub(r"([〇一二三四五六七八九十])", r" \1 ", text)
+    out = []
+    for word in normalise(text).split():
+        # ONETWOTHREE is 123, and 4PIZZAS is 4 PIZZAS. Short mixes such as 3M and A1 stay whole.
+        glued = re.fullmatch(f"(?:{_GLUED}){{2,}}", word)
+        if glued:
+            out.append("".join(NUMBERS[w] for w in re.findall(_GLUED, word)))
+        elif re.search(r"\d", word) and len(word) > 4:
+            out += re.findall(r"\d+|[^\d]+", word)
+        else:
+            out.append(NUMBERS.get(word, word))
+    return out
+
+
+class ShortCode(NameMatcher):
+    """Exact rules for initials, codes of up to three characters, and numbers."""
+
+    def _views(self, name):
+        words = pieces(name)
+        core = [w for w in words if w not in LITTLE] or words
+        whole = "".join(core)
+        initials = "".join(w[0] for w in core) if len(core) > 1 else ""
+        # A run of single letters is one code: D & D is DD.
+        joined, run = set(), ""
+        for w in core + ["  "]:
+            if len(w) == 1:
+                run += w
+            else:
+                joined.add(run)
+                run = ""
+        tokens = {w for w in core if len(w) <= 3 or any(c.isdigit() for c in w)} | joined
+        for word in core:
+            tokens |= set(re.findall(r"\d{2,}", word))
+        return whole, initials, {t for t in tokens if len(t) > 1 or t.isdigit()}, re.sub(r"\d+", "#", whole)
+
+    def fit(self, names):
+        self.total, self.index = len(names), {}
+        for i, name in enumerate(names):
+            whole, initials, tokens, shape = self._views(name)
+            for key in {("whole", whole), ("initials", initials), ("shape", shape)} | {("token", t) for t in tokens}:
+                self.index.setdefault(key, []).append(i)
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            whole, initials, tokens, shape = self._views(name)
+            tries = [("whole", whole, 1.0)]
+            if 2 <= len(whole) <= 5:
+                tries.append(("initials", whole, 0.95))
+            if len(initials) > 1:
+                tries.append(("whole", initials, 0.95))
+            if len(initials) > 2:
+                tries.append(("initials", initials, 0.5))
+            if "#" in shape and len(shape) > 2:
+                tries.append(("shape", shape, 0.9))
+            for token in tokens:
+                if len(token) == 1:
+                    continue
+                tries.append(("token", token, 0.9 if token == whole else 0.75))
+                if token.isdigit() and len(token) >= 3:              # HAYWARDS 5000 / COX 5001
+                    tries += [("token", str(int(token) + step), 0.7) for step in (-1, 1)]
+                if len(token) > 1 and token.isalpha():
+                    tries.append(("initials", token, 0.7))       # SF SPORT / SERENO FASHION
+            if len(whole) <= 3:
+                tries.append(("token", whole, 0.9))
+            for kind, key, weight in tries:
+                found = self.index.get((kind, key)) if key else None
+                if found:
+                    rare = np.log(self.total / len(found)) / np.log(self.total)
+                    row[found] = np.maximum(row[found], weight * (0.5 + 0.5 * rare))
+        return out
+
+
+class Reversed(NameMatcher):
+    """Another matcher with the two sides changed over: the application's main word in the client's name."""
+
+    def __init__(self, name, matcher):
+        super().__init__(name)
+        self.matcher = matcher
+
+    def fit(self, names):
+        self.right = names
+        self.matcher.fit(names)            # only for how rare each word is
+        self.keys = [max(normalise(n).split() or ["?"], key=self.matcher.words._rarity) for n in names]
+
+    def compare(self, names):
+        from rapidfuzz import fuzz
+        from rapidfuzz.process import cdist
+        left = [compact(n) for n in names]
+        inside = cdist(left, self.keys, scorer=fuzz.partial_ratio, workers=-1, dtype=np.float32)
+        lengths = np.minimum.outer([len(n) for n in left], [len(k) for k in self.keys])
+        rare = np.array([self.matcher.words._rarity(k) for k in self.keys], dtype=np.float32)
+        return inside * np.minimum(1, lengths / 4) * (0.5 + 0.5 * rare)
+
+
+class SameStart(NameMatcher):
+    """The two names begin alike, and few names begin that way (IVYCAP VENTURES / IVY GROWTH)."""
+
+    def fit(self, names):
+        self.total, self.where = len(names), {}
+        for i, name in enumerate(names):
+            text = compact(name)
+            for n in range(3, min(len(text), 15) + 1):
+                self.where.setdefault(text[:n], []).append(i)
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            text, first = compact(name), len((normalise(name).split() or ["?"])[0])
+            for n in range(3, min(len(text), 15) + 1):
+                found = self.where.get(text[:n])
+                if not found:
+                    break
+                rare = np.log(self.total / len(found)) / np.log(self.total)
+                row[found] = np.maximum(row[found], rare * min(1, 0.4 + 0.1 * n) * (0.5 + 0.5 * min(1, n / max(first, 3))))
+        return out
+
+
+# -- Indian scripts, said aloud -----------------------------------------------------------------------
+
+VOICES = {0x0900: "hi", 0x0980: "bn", 0x0A00: "pa", 0x0A80: "gu", 0x0B00: "or", 0x0B80: "ta", 0x0C00: "te", 0x0C80: "kn", 0x0D00: "ml"}
+
+
+def script(name):
+    """The start of the Unicode block of the first Indian letter, or 0."""
+    return next((ord(c) & ~0x7F for c in name or "" if ord(c) & ~0x7F in VOICES), 0)
+
+
+class SaidAcrossScripts(NameMatcher):
+    """English said by an English voice against an Indian script said by a voice of that language (GLOBE / குளோப்)."""
+
+    def __init__(self, name):
+        super().__init__(name)
+        self.voices = {0: Pronouncer("en-us"), **{block: Pronouncer(v) for block, v in VOICES.items()}}
+        self.near, self.near_unvoiced = (Aligned("", lambda said: said, sound_costs) for _ in range(2))
+
+    def _said(self, name):
+        said = self.voices[script(name)](name).replace(" ", "")
+        for a, b in (("ʈ", "t"), ("ɖ", "d"), ("ɭ", "l"), ("ʋ", "v"), ("ɾ", "r"), ("ɹ", "r"), ("ɡ", "g"), ("ɳ", "n"), ("ɨ", ""), ("ɪ", "i"),
+                     ("ʊ", "u"), ("ɔ", "o"), ("ɑ", "a"), ("ʌ", "a"), ("ə", "a"), ("ɐ", "a"), ("ɛ", "e"), ("ʰ", ""), ("ʱ", "")):
+            said = said.replace(a, b)
+        return re.sub(r"(.)\1", r"\1", said).replace("g", "ɡ")
+
+    @staticmethod
+    def _unvoiced(said):
+        """Tamil writes K and G, P and B, T and D, S and J with one letter each."""
+        return said.translate(str.maketrans("ɡbdʒz", "kptʃs"))
+
+    def fit(self, names):
+        self.other = np.array([script(n) for n in names])
+        said = [self._said(n) for n in names]
+        self.near.fit(said)
+        self.near_unvoiced.fit([self._unvoiced(s) for s in said])
+
+    def compare(self, names):
+        mine, said = np.array([script(n) for n in names])[:, None], [self._said(n) for n in names]
+        tamil = (mine == 0x0B80) | (self.other == 0x0B80)
+        near = np.where(tamil, self.near_unvoiced.compare([self._unvoiced(s) for s in said]), self.near.compare(said))
+        return near * (mine != self.other)
+
+
+# -- meaning of Indian words -----------------------------------------------------------------------------
+
+class IndianWords(NameMatcher):
+    """Indian words in Latin letters against their English meaning, or another Indian word for it (NEELKAMAL / BLUE LOTUS)."""
+
+    def __init__(self, name):
+        super().__init__(name)
+        self.indian, self.english, self.count = {}, {}, 0
+        for line in (Path(__file__).parent / "indian_words.txt").read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.startswith("#"):
+                indian, english = (part.split() for part in line.split("="))
+                for word in indian:
+                    self.indian.setdefault(indian_sound(word), set()).add(self.count)
+                for word in english:
+                    self.english.setdefault(word, set()).add(self.count)
+                self.count += 1
+
+    def _look(self, word):
+        """[(ideas, is it Indian)] for a word, or for the two or three Indian words it is made of."""
+        plain = word[:-1] if word.endswith("s") and word[:-1] in self.english else word
+        if plain in self.english:
+            return [(self.english[plain], False)]
+        said = indian_sound(word)
+        if said in self.indian:
+            return [(self.indian[said], True)]
+        if len(said) > 6:
+            for i in range(3, len(said) - 2):
+                if said[:i] in self.indian and said[i:] in self.indian:
+                    return [(self.indian[said[:i]], True), (self.indian[said[i:]], True)]
+            for ending in ("i", "a"):
+                if said + ending in self.indian:
+                    return [(self.indian[said + ending], True)]
+        for i in range(3, len(plain) - 2):
+            if plain[:i] in self.english and plain[i:] in self.english:         # SUNLIGHT
+                return [(self.english[plain[:i]], False), (self.english[plain[i:]], False)]
+        return []
+
+    @lru_cache(maxsize=None)
+    def _ideas(self, name):
+        found, unknown = [], 0
+        for word in normalise(name).split():
+            looked = self._look(word)
+            found += looked
+            unknown += not looked and len(word) > 2
+        return found, unknown
+
+    def fit(self, names):
+        self.right = [self._ideas(n) for n in names]
+        self.having = {}
+        for i, (found, _) in enumerate(self.right):
+            for ideas, indian in found:
+                for idea in ideas:
+                    self.having.setdefault((idea, indian), set()).add(i)
+
+    def _others(self, idea, indian):
+        """Names with this idea, unless both sides say it in English."""
+        found = self.having.get((idea, True), set())
+        return found | self.having.get((idea, False), set()) if indian else found
+
+    def compare(self, names):
+        total = len(self.right)
+        out = np.zeros((len(names), total), dtype=np.float32)
+        for row, name in zip(out, names):
+            found, unknown = self._ideas(name)
+            mine = [set().union(*(self._others(i, indian) for i in ideas)) for ideas, indian in found]
+            for i in set().union(*mine):
+                shared = sum(i in m for m in mine)
+                theirs = len(self.right[i][0]) + self.right[i][1]
+                row[i] = 2 * shared / (len(found) + unknown + theirs)
+        return out
+
+
+# -- the list --------------------------------------------------------------------------------------
+
+class InsideBySound(NameMatcher):
+    """The client's main word, respelt, somewhere inside the application (LINX / LYNXBET)."""
+
+    def fit(self, names):
+        self.words = Words("", None, "best")
+        self.words.fit(names)
+        self.right = [indian_sound(n) for n in names]
+
+    def compare(self, names):
+        from rapidfuzz import fuzz
+        from rapidfuzz.process import cdist
+        main = [max(normalise(n).split() or ["?"], key=self.words._rarity) for n in names]
+        rare = np.array([self.words._rarity(w) for w in main], dtype=np.float32)[:, None]
+        main = [indian_sound(w) for w in main]
+        inside = cdist(main, self.right, scorer=fuzz.partial_ratio, workers=-1, dtype=np.float32)
+        # partial_ratio also finds the shorter name inside the longer one: only the client's word counts here.
+        lengths = np.minimum(1, np.array([[len(r) for r in self.right]]) / np.array([[len(m)] for m in main]))
+        whole = cdist(main, self.right, scorer=fuzz.ratio, workers=-1, dtype=np.float32)
+        return (inside * lengths * (0.4 + 0.6 * rare) + 0.1 * whole) / 100
+
+
+class SameIdea(Vectors):
+    """Single words that mean the same but are spelt differently (LOBO / WOLF), for use inside Words."""
+    UNRELATED = 0.87           # cosine that unrelated words rarely pass with embeddinggemma-2
+
+    def fit(self, names):
+        super().fit(names)
+        self.spelt = names
+
+    def compare(self, names):
+        from rapidfuzz import fuzz
+        from rapidfuzz.process import cdist
+        near = np.clip((super().compare(names) - self.UNRELATED) / (1 - self.UNRELATED), 0, 1)
+        near[cdist(names, self.spelt, scorer=fuzz.ratio, workers=-1, dtype=np.float32) >= 60] = 0
+        return 0.4 + 0.6 * near                                       # Words counts from 0.4
+
+
+class SplitWords(Words):
+    """Words, after parting words that were run together (KIDSPARK is KIDS PARK)."""
+    OFTEN = 5                  # a part has to be a word in at least this many names
+
+    def fit(self, names):
+        counts = Counter(w for n in names for w in set(normalise(n).split()))
+        self.known = {w for w, k in counts.items() if k >= self.OFTEN and len(w) >= 3}
+        super().fit([self.parted(n) for n in names])
+
+    def parted(self, name):
+        out = []
+        for word in normalise(name).split():
+            cuts = [i for i in range(3, len(word) - 2) if word[:i] in self.known and word[i:] in self.known]
+            i = max(cuts, key=lambda i: min(i, len(word) - i), default=0) if word not in self.known else 0
+            out += [word[:i], word[i:]] if i else [word]
+        return " ".join(out)
+
+    def compare(self, names):
+        return super().compare([self.parted(n) for n in names])
+
+
+class Share(Compared):
+    """A rapidfuzz scorer as a share from 0 to 1, for use inside Words."""
+
+    def compare(self, names):
+        return super().compare(names) / 100
+
+
+def name_alarms():
+    """(kind, matcher) for every alarm that needs no saved vectors or training."""
+    from rapidfuzz import fuzz
+    english = Pronouncer("en-us")
+
+    def said(name):
+        return english(name).replace(" ", "")
+
+    return [
+        ("spelling", Compared("spelling: letters", compact, fuzz.ratio)),
+        ("spelling", Grams("spelling: runs", framed, (2, 4), "char")),
+        ("spelling", Compared("spelling: consonants", consonants, fuzz.ratio)),
+        ("sound", Aligned("sound: English", said, sound_costs)),
+        ("sound", Compared("sound: Indian respelling", indian_sound, fuzz.ratio)),
+        ("sound", Words("sound: shared word", Aligned("", said, sound_costs), "best")),
+        ("sound", Words("sound: shared word, Indian respelling", Share("", indian_sound, fuzz.ratio), "best")),
+        ("sound", Words("sound: shared word, S for Z", Share("", s_for_z, fuzz.ratio), "best")),
+        ("lookalike", Aligned("lookalike: capitals", seen, letter_costs)),
+        ("lookalike", Aligned("lookalike: small letters", lambda n: seen(n).lower(), lambda: letter_costs(True))),
+        ("lookalike", Grams("lookalike: folded letters", lambda n: folded(latin(n)), (2, 4))),
+        ("mainword", Words("main word: shared", fuzz.ratio, "best")),
+        ("mainword", SplitWords("main word: shared, parted", fuzz.ratio, "best")),
+        ("mainword", Words("main word: covered", fuzz.ratio, "cover")),
+        ("mainword", Inside("main word: inside")),
+        ("mainword", InsideBySound("main word: inside, respelt")),
+        ("mainword", Reversed("main word: other way round", Inside(""))),
+        ("mainword", RareRun("main word: rare run")),
+        ("mainword", SameStart("main word: same start")),
+        ("shortcode", ShortCode("short code")),
+        ("script", SaidAcrossScripts("Indian scripts: said aloud")),
+        ("meaning", IndianWords("meaning: Indian words")),
+    ]

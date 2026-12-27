@@ -56,3 +56,12 @@ A new test set is a folder with `marks.jsonl`, `pairs.jsonl` and images; see
 words), and `learned_matcher.py` two that are trained on known conflicts. They follow the
 interface above but are not in `run.main` yet. `embed_names.py` makes the vectors that the
 meaning matchers read. The matcher for Indian languages needs `indic_matching` on the path.
+
+## Name alarms
+
+`alarms.py` holds separate alarms, one per kind of resemblance: spelling, sound, lookalike letters,
+main word, initials and numbers, Indian scripts and meaning. `run_alarms.py` runs them, with the two
+trained matchers as a safety net, on the failure corpus and on a real journal week. Each alarm has
+its own cut-off, set by a budget of false trips on past journal names, and one trip is enough to
+send a pair on. Its header explains the cut-offs and the files it needs.
+`indian_words.txt` is a hand-made list that no speaker of the languages has checked.
