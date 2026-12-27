@@ -145,7 +145,7 @@ vectors and the `symbol` layer already saved, so there is no new model. It has i
 | | Same pack look | The alarms above |
 |---|---|---|
 | Court disputes over packs, not used to build it: claims caught, client records marked as packs | 61 of 61 | 61 of 61 |
-| ... when the vision model alone decides that the client's picture is a pack | 55 | |
+| ... when the vision model alone decides what is a pack | 56 | |
 | ... with the other side's picture relit, black and white, cropped, recoloured or slanted | 59 or 60 | not run |
 | Unrelated packs in the same class that trip, between court photographs | 13% | 43%, slightly less since |
 | ... between journal pictures, the normal use | 2.7% | not run |
@@ -166,15 +166,15 @@ it saves at most 0.6 flags a client a week after the filter. It would silence a 
 pairs of packs that share only an emblem, the mildest floor silences 32 and the strictest 129. The mildest saves 0.05 flags.
 
 **Mark client packs at intake** with `"pack": true` in the client's record. The vision model calls 6 of the 61 clients' packs "symbol and
-words", and the alarm first stayed silent on those. One recognised pack, on either side, is now enough, which adds no flag for the 100 usual clients.
-Without any such rule it would also compare logos with logos, and add 1.8 flags a client a week after the filter.
+words", so an unmarked one is judged only if the model sees a pack on the other side, which brings back one of the six. That side adds no flag
+for the 100 usual clients. With no rule at all, logos are compared with logos, which adds 1.8 flags a client a week after the filter.
 
 **It finds packs pictured like the original, not every copied look.** A reviewer altered only the applicant's pictures in the 61 claims. With
 the middle of the front, the pack cut out on white, or grey it still catches 59 to 61. Redrawn in seven flat colours it catches 47, as a line drawing 41,
 and flat, cropped and with stronger colours 29. These stand-ins are harsher than a designer's artwork, so they show a direction, not a rate.
 A low score therefore says nothing, and must never be used to drop another alarm's flag.
-The older alarms cover most of that gap: seven of their picture checks, the others were not run, catch 55 of the 61 flat copies
-and 56 of the line drawings. With this alarm that makes 57 each, and 4 are missed.
+The older alarms, all of them run, catch 55 flat copies, 52 line drawings and 43 of the flat crops. This alarm adds one to each, so redrawn
+packs remain a gap that it does not close.
 
 **A client needs every pack design on file.** Across court orders, one order's picture of the client's pack still trips against another order's
 picture of the copy for five of six brands. For the sixth it does not, because the client's two pack designs differ.

@@ -5,8 +5,8 @@
 The other visual alarms measure a likeness against logos in general. Next to a logo, any two packs look alike: 43% of unrelated
 packs in one goods class trip them. So here both pictures are measured against the packs of a past journal issue. Two packs must then
 be closer to each other than to other packs. It speaks when either picture is a pack and the goods classes overlap, or one of them is
-unknown. A client record with "pack": true is taken at its word. Otherwise the vision model decides, and it calls about one pack in ten
-"symbol and words", which is why one recognised pack is enough. Two plain logos are left to the other alarms: next to packs, all logos look alike.
+unknown. Mark client packs with "pack": true in their record, which is taken at its word. Otherwise the vision model decides, and it calls
+about one pack in ten "symbol and words", so one recognised pack is enough. Two plain logos are left to the other alarms: next to packs, all logos look alike.
 
 Reads the vectors and the trained layer that alarms.py uses, so it needs no model and no GPU. Writes pairs.csv and week.csv in the
 corpus's shared format to a folder of its own. It adds trips and takes none away.
