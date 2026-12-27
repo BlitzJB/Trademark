@@ -57,7 +57,7 @@ def seen(name):
 # -- a shared run of letters that few names have --------------------------------------------
 
 class RareRun(NameMatcher):
-    """The rarest unbroken run of letters both names contain (MANKIND / KINDPAN)."""
+    """The rarest unbroken run of letters both names contain (IVYCAP / IVYLEAF)."""
     SHORTEST, LONGEST = 3, 12
 
     def __init__(self, name, key=compact):
@@ -97,7 +97,11 @@ NUMBERS = {word: str(i) for words in (
     "〇 一 二 三 四 五 六 七 八 九 十".split()) for i, word in enumerate(words)}
 NUMBERS.update({"onze": "11", "doze": "12", "treze": "13", "quatorze": "14", "quinze": "15", "vinte": "20", "trinta": "30", "cem": "100",
                 "sette": "7", "quattro": "4", "due": "2", "uno": "1", "tres": "3", "quatre": "4", "sieben": "7",
-                "gyarah": "11", "barah": "12", "bees": "20", "pachas": "50", "sau": "100",
+                "gyarah": "11", "barah": "12", "terah": "13", "chaudah": "14", "pandrah": "15", "solah": "16", "satrah": "17",
+                "atharah": "18", "unnis": "19", "bees": "20", "ikkis": "21", "bais": "22", "chaubees": "24", "pachees": "25",
+                "tees": "30", "chalis": "40", "pachas": "50", "pachpan": "55", "saath": "60", "sattar": "70", "assi": "80",
+                "nabbe": "90", "panch": "5", "chhah": "6", "sau": "100", "hazar": "1000", "hazaar": "1000",
+                "seventeen": "17", "nineteen": "19",
                 "thirteen": "13", "fourteen": "14", "fifteen": "15", "sixteen": "16", "eighteen": "18",
                 "i": "1", "ii": "2", "iii": "3", "iv": "4", "eleven": "11", "twelve": "12", "twenty": "20", "thirty": "30",
                 "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90",
@@ -124,6 +128,32 @@ def pieces(name):
     return out
 
 
+def spoken_numbers(name):
+    """Numbers said in several words: PAANCH SAU PACHPAN is 555, FIVE NOT ONE is 501, SEVEN TEN is 710 or 17."""
+    found, run = set(), []
+    for word in normalise(name).split() + [""]:
+        value = NUMBERS.get(word) if len(word) > 1 else None
+        if word in ("not", "nought", "oh", "o") and run:
+            run.append("0")
+        elif word == "and" and run:
+            continue
+        elif value is not None:
+            run.append(value)
+        else:
+            if len(run) > 1:
+                total = part = 0
+                for v in map(int, run):
+                    if v == 1000:
+                        total, part = total + max(part, 1) * v, 0
+                    elif v == 100:
+                        part = max(part, 1) * v
+                    else:
+                        part += v
+                found |= {str(total + part), "".join(run)}
+            run = []
+    return found
+
+
 class ShortCode(NameMatcher):
     """Exact rules for initials, codes of up to three characters, and numbers."""
 
@@ -141,6 +171,7 @@ class ShortCode(NameMatcher):
                 joined.add(run)
                 run = ""
         tokens = {w for w in core if len(w) <= 3 or any(c.isdigit() for c in w)} | joined
+        tokens |= spoken_numbers(name)
         for word in core:
             tokens |= set(re.findall(r"\d{2,}", word))
         return whole, initials, {t for t in tokens if len(t) > 1 or t.isdigit()}, re.sub(r"\d+", "#", whole)
@@ -346,7 +377,7 @@ class IndianWords(NameMatcher):
 # -- the list --------------------------------------------------------------------------------------
 
 class InsideBySound(NameMatcher):
-    """The client's main word, respelt, somewhere inside the application (LINX / LYNXBET)."""
+    """One of the client's words, respelt, somewhere inside the application (CONTA LINX / LYNXBET)."""
 
     def fit(self, names):
         self.words = Words("", None, "best")
@@ -356,14 +387,87 @@ class InsideBySound(NameMatcher):
     def compare(self, names):
         from rapidfuzz import fuzz
         from rapidfuzz.process import cdist
-        main = [max(normalise(n).split() or ["?"], key=self.words._rarity) for n in names]
-        rare = np.array([self.words._rarity(w) for w in main], dtype=np.float32)[:, None]
-        main = [indian_sound(w) for w in main]
-        inside = cdist(main, self.right, scorer=fuzz.partial_ratio, workers=-1, dtype=np.float32)
+        split, starts = [], []
+        for name in names:
+            words = normalise(name).split() or ["?"]
+            main = max(words, key=self.words._rarity)
+            starts.append(len(split))
+            split += [main] + [w for w in words if len(w) >= 4 and w != main]
+        rare = np.array([self.words._rarity(w) for w in split], dtype=np.float32)[:, None]
+        said = [indian_sound(w) for w in split]
+        inside = cdist(said, self.right, scorer=fuzz.partial_ratio, workers=-1, dtype=np.float32)
         # partial_ratio also finds the shorter name inside the longer one: only the client's word counts here.
-        lengths = np.minimum(1, np.array([[len(r) for r in self.right]]) / np.array([[len(m)] for m in main]))
-        whole = cdist(main, self.right, scorer=fuzz.ratio, workers=-1, dtype=np.float32)
-        return (inside * lengths * (0.4 + 0.6 * rare) + 0.1 * whole) / 100
+        lengths = np.minimum(1, np.array([[len(r) for r in self.right]]) / np.array([[len(w)] for w in said]))
+        whole = cdist(said, self.right, scorer=fuzz.ratio, workers=-1, dtype=np.float32)
+        by_word = (inside * lengths * (0.4 + 0.6 * rare) + 0.1 * whole) / 100
+        return np.maximum.reduceat(by_word, starts, axis=0)
+
+
+class MovedPart(NameMatcher):
+    """What ends one word begins the other (MANKIND / KINDPAN, WINTECH / TECHWIN)."""
+    SHORTEST = 4
+
+    def _ends(self, name):
+        """{part: longest word it begins or ends}, for the first and last letters of each word."""
+        first, last = {}, {}
+        for word in normalise(name).split():
+            for n in range(self.SHORTEST, len(word)):
+                first[word[:n]] = min(len(word), first.get(word[:n], 99))
+                last[word[-n:]] = min(len(word), last.get(word[-n:], 99))
+        return first, last
+
+    def fit(self, names):
+        self.total, self.first, self.last = len(names), {}, {}
+        for i, name in enumerate(names):
+            for ends, index in zip(self._ends(name), (self.first, self.last)):
+                for part, length in ends.items():
+                    index.setdefault(part, []).append((i, length))
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            first, last = self._ends(name)
+            for mine, theirs in ((first, self.last), (last, self.first)):
+                for part, length in mine.items():
+                    for i, other in theirs.get(part, ()):
+                        row[i] = max(row[i], len(part) / max(length, other))
+        return out
+
+
+class TwoWordIdea(NameMatcher):
+    """One Indian word whose meaning takes two English words (POORNIMA / FULL MOON)."""
+
+    def _look(self, name):
+        from indic_matching.matcher import _stem, concepts
+        from indic_matching.sounds import tokens
+        words = tokens(name)
+        pairs = {" ".join(map(_stem, two)) for two in zip(words, words[1:])}
+        ideas = {}
+        for word in words:
+            for meaning, weight in concepts(word).items():
+                if meaning.count(" ") == 1:
+                    ideas[meaning] = max(weight / len(words), ideas.get(meaning, 0))
+        return pairs, ideas, len(words)
+
+    def fit(self, names):
+        self.total, self.pairs, self.ideas = len(names), {}, {}
+        for i, name in enumerate(names):
+            pairs, ideas, count = self._look(name)
+            for pair in pairs:
+                self.pairs.setdefault(pair, []).append((i, 2 / count))
+            for idea, weight in ideas.items():
+                self.ideas.setdefault(idea, []).append((i, weight))
+
+    def compare(self, names):
+        """How much of each name the shared idea makes up, averaged over the two names."""
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            pairs, ideas, count = self._look(name)
+            for mine, theirs in (({p: 2 / count for p in pairs}, self.ideas), (ideas, self.pairs)):
+                for idea, weight in mine.items():
+                    for i, other in theirs.get(idea, ()):
+                        row[i] = max(row[i], (weight + other) / 2)
+        return out
 
 
 class SameIdea(Vectors):
@@ -437,6 +541,7 @@ def name_alarms():
         ("mainword", InsideBySound("main word: inside, respelt")),
         ("mainword", Reversed("main word: other way round", Inside(""))),
         ("mainword", RareRun("main word: rare run")),
+        ("mainword", MovedPart("main word: moved part")),
         ("mainword", SameStart("main word: same start")),
         ("shortcode", ShortCode("short code")),
         ("script", SaidAcrossScripts("Indian scripts: said aloud")),
