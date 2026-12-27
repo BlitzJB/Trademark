@@ -33,28 +33,33 @@ Needs `nltk`, `pypinyin` and the WordNet data (`python -m nltk.downloader wordne
     python -m evals.build_dictionary foreign-words.tsv              # once; a ready copy is in eval/filing-reasons/
     python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --calibrate --budgets 1,0.2 1,0.5 1,12
     python -m evals.filing_alarms --dictionary foreign-words.tsv --models DIR --corpus DIR --week SUITE --out OUT --budgets 1,0.2 1,0.5 1,12
-    python -m evals.run_alarms ... --calibrate --budgets 8,8       # then the same without --calibrate: the loose run
+    python -m evals.run_alarms ... --calibrate --budgets 8,8 --weak-signs 100       # then the same without --calibrate: the loose run
     python -m evals.same_goods LOOSE_RUN OUT --corpus DIR --week SUITE --classes FILE...
     python -m evals.filing_picture_alarms --out OUT                 # needs the vectors of evals.visual_alarms
 
 Settings used: dictionary at 0.2 false trips a week everywhere and 12 on the same goods; the other new name alarms at 0.5; the
-other same-goods alarms at 8; the pictured name at strictness 0.5. Use a DIR of its own for the filing alarms.
+other same-goods alarms at 8, and `weak signs together` at 100; the pictured name at strictness 0.5. Use a DIR of its own for the filing alarms.
 
 ## Results on the open cases
 
 | Step | Caught, first records | Caught, corrected records | Trips per famous brand a week |
 |---|---|---|---|
 | First full run, before the filings were read | 707 (95.4%) | 720 (97.2%), counted more loosely | 28.7 |
-| With the name and logo alarms' review fixes | 711 (96.0%) | 719 (97.0%) | 31.5 |
-| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 33.1 |
-| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 33.7 |
-| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 33.9 |
-| + looser translation cut-off, same or unknown goods only | 720 (97.2%) | 729 (98.4%) | 35.7 |
-| + looser shared-word cut-offs, same or unknown goods only | 724 (97.7%) | 733 (98.9%) | 37.0 |
-| + looser small-letter lookalikes, same or unknown goods only | 725 (97.8%) | 733 (98.9%) | 37.8 |
-| + looser trained name model, same or unknown goods only | 726 (98.0%) | 733 (98.9%) | 38.5 |
+| With the name and logo alarms' review fixes | 711 (96.0%) | 719 (97.0%) | 35.4 |
+| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 36.9 |
+| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 37.6 |
+| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 37.7 |
+| + looser translation cut-off, same or unknown goods only | 720 (97.2%) | 729 (98.4%) | 39.7 |
+| + looser shared-word cut-offs, same or unknown goods only | 724 (97.7%) | 733 (98.9%) | 41.3 |
+| + looser small-letter lookalikes, same or unknown goods only | 725 (97.8%) | 733 (98.9%) | 42.1 |
+| + looser trained name model, same or unknown goods only | 726 (98.0%) | 733 (98.9%) | 43.2 |
+| + `weak signs together`, same or unknown goods only | 726 (98.0%) | 733 (98.9%) | 48.4 |
 
-All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 127 of 253.
+All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 110 to 146 of 253.
+
+`weak signs together` is a name alarm (evals/run_alarms.py --weak-signs) that adds up what the others saw below their cut-offs. It catches
+no case here. It is in because both usable misses among 1,400 fresh foreign conflicts tripped it, and a borderline claim must not be
+missed. It costs 5.3 trips a week, so it is the first alarm to drop if the load is too high.
 
 **Corrected records** leave out catches we can't stand behind: 1794 and 1894 (photos from a later report), 0449 (a cut picture edge) and
 2331 (IFOOD tripped on an unrelated name). Counting them gives 737. An earlier version of this page
@@ -64,16 +69,17 @@ reported 738 while counting such catches and using a hand-written list of same-g
 1995 COLGATE / AJANTA and 1894 GORBATSCHOW. All need a real picture from the filing.
 
 **Load** depends on the client's goods being recorded. Before ten of the 100 brands had classes, those ten averaged 229 trips a week,
-because an unknown class counts as the same goods; with classes they average about 57, and all 100 average 39. Record classes
+because an unknown class counts as the same goods; with classes they average 59 now, and all 100 average 48 (median 43). Record classes
 when a client joins. Typical clients trip less: 300 applicants picked at random from an earlier journal, with their own classes,
-average 20 trips (median 18, one in ten above 34) on typed names alone, measured before `Indian scripts` was loosened.
-With the 24 client marks from the corrected records added, the 100 brands average 39.3. The 16 clients those marks belong to get 52 each
+average 30 trips (median 27, one in ten above 50) on typed names alone.
+With the 24 client marks from the corrected records added, the 100 brands average 49.3. The 16 clients those marks belong to get 70 each
 for them alone.
 
 Claims cleared by a court (not counted above):
 
 - 0395 GARNIER / PALETTE and 1339 KUBER / CHAKOR are claims about pack colours. The names have nothing in common, the source prints no
   pack from the filing, and both courts found the packs different. Only pictures of both packs could show whether an alarm trips.
+  0395 now trips `weak signs together` on the names, which says nothing about the packs.
 - 2460 AROKYA / PATANJALI AAROGYA is the same word respelt, on dairy and on biscuits. It tripped nothing until the name alarms gave
   `Indian scripts` 0.5 false trips a week instead of 0.2, which costs 0.7 trips a client. It trips now.
 
