@@ -15,9 +15,9 @@ import numpy as np
 
 from .common import WORK, load, model_files
 from .describe import busy
-from .details import details_check
+from .details import DetailsCheck
 from .figures import read
-from .scores import BOXED, OWN_LEVEL, SYMBOLS, WINDOWS, Data, Vectors, cached, cutoff, everything, figure_name_check, figure_words_check, idea_check, look_check, name_check, objects, picture_check, same_object, tile_check
+from .scores import BOXED, OWN_LEVEL, SYMBOLS, WINDOWS, Data, Vectors, cached, cutoff, everything, figure_name_check, figure_words_check, idea_check, look_check, name_check, objects, picture_check, same_object, same_thing_check, tile_check
 from .train import layer
 
 # alarm: {check: kinds it judges}; I is a picture, T a typed name, client first.
@@ -26,8 +26,9 @@ ALARMS = {
     "same picture": {"pel+safety whole": ["II"], "so384+safety whole": ["II"], "so384+symbol plain-whole": ["II"], "qwen8b whole": ["II"], "gemma whole": ["II"]},
     "shared piece of a picture": {"pel+symbol plain-piece": ["II"], "pel+symbol piece-piece": ["II"], "pel+symbol drawing-in-whole": ["II"], "pel+symbol crop": ["II"],
                                   "pel+symbol own-part": ["II"], "pel+symbol own-boxed": ["II"], "pel+symbol own-colour": ["II"], "dinol own-part": ["II"],
-                                  "pel+symbol own-window": ["II"], "details device-on-pack": ["II"]},
-    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"], "same-object pel+symbol own-boxed": ["II"]},
+                                  "pel+symbol own-window": ["II"], "details device-on-pack": ["II"], "details drawing-on-pack": ["II"],
+                                  "same-object pel+symbol own-boxed": ["II"]},
+    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"], "same-thing same-goods": ["II"]},
     "typed name against logo": {"pel name-raw": ["TI", "IT"], "so384 name-logo": ["TI", "IT"], "qwen8b name-raw": ["TI", "IT"], "gemma name-raw": ["TI", "IT"]},
     "typed names, drawn": {"pel+safety whole": ["TT"], "so384+safety whole": ["TT"]},
     "typed names, not drawn": {"pel name-raw": ["TT"], "pel name-logo": ["TT"], "so384 name-logo": ["TT"],
@@ -37,7 +38,7 @@ ALARMS = {
 
 class Checks:
     def __init__(self, data):
-        self.data, self.vectors, self.checked = data, {}, set()
+        self.data, self.vectors, self.checked, self.details = data, {}, set(), None
 
     def vectors_for(self, model, extra="", kind=""):
         name = (model, extra, kind)
@@ -50,8 +51,13 @@ class Checks:
     def function(self, check):
         if check.startswith("same-object "):
             return same_object(self.function(check[12:]), objects(self.data))
-        if check == "details device-on-pack":
-            return details_check()
+        if check == "same-thing same-goods":
+            return same_thing_check(self.data)
+        if check.startswith("details"):
+            if not self.details:
+                drawn = {k for k, look in self.vectors_for("pel").at if look == "art"} | self.data.wordless
+                self.details = DetailsCheck(drawn)
+            return self.details.check(check == "details drawing-on-pack")
         source, how = check.split(" ")
         model, _, extra = source.partition("+")
         if model == "tiles":
@@ -76,11 +82,13 @@ class Checks:
 
     def inputs(self, check):
         """The saved files a check reads. Stops when one of them lacks a mark."""
+        if check == "same-thing same-goods":
+            return [WORK / "vec/figures.json", WORK / "vec/describe.json"]
         if check.startswith("same-object "):
             return [WORK / "vec/figures.json", *self.inputs(check[12:])]
         if check.startswith("details"):
             self.data.require(check, set(np.load(WORK / "vec/details.npz")["device_id"]), None)
-            return [WORK / "vec/details.npz", Path(__file__).parent / "details.py"]
+            return [WORK / "vec/details.npz", WORK / "vec/pel.npz", Path(__file__).parent / "details.py"]
         model, _, extra = check.split(" ")[0].partition("+")
         if model in ("idea", "tiles"):
             files = {"idea": ["desc.npz", "describe.json", "figure_words.npz", "figures.json"], "tiles": [f"patch_{extra}.npz"]}[model]

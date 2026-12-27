@@ -5,6 +5,7 @@ compared with the 200 neutral marks most like the client, and the 200 neutral cl
 and expressed in standard deviations above them. Neutral marks come from journal issue 2291. The constructed
 and near-miss cases were partly built from that issue; leaving their copies out changes no result.
 """
+import collections
 import json
 import pickle
 import re
@@ -47,6 +48,7 @@ class Mark:
     id: str
     image: str | None  # key of the picture
     text: str | None
+    classes: frozenset = frozenset()  # goods classes; empty means unknown
 
     @property
     def kind(self):  # I: picture, T: typed name
@@ -54,7 +56,7 @@ class Mark:
 
 
 def journal(source):
-    out = [Mark(m["id"], key(source, m["id"]) if m.get("image") else None, m.get("text")) for m in jsonl(SOURCES[source] / "marks.jsonl")]
+    out = [Mark(m["id"], key(source, m["id"]) if m.get("image") else None, m.get("text"), frozenset(m.get("classes") or [])) for m in jsonl(SOURCES[source] / "marks.jsonl")]
     return [m for m in out if m.image or (m.text or "").strip()]
 
 
@@ -72,16 +74,18 @@ class Data:
         pick = sorted(np.random.default_rng(11).choice(len(self.neutral["T"]), 500, replace=False))
         self.neutral_clients = {"I": [m for m in self.neutral["I"] if m.image in chosen], "T": [self.neutral["T"][i] for i in pick]}
         self.pairs = jsonl(CORPUS / part / "pairs.jsonl")
-        self.marks = {m["id"]: Mark(m["id"], key(source, m["id"]) if m["image"] else None, m["text"]) for m in jsonl(CORPUS / part / "marks.jsonl")}
+        goods_files = [p for f in (part, f"clients-{part}", *(["clients-corrected"] if part == "open" else [])) if (p := CORPUS / f"classes/{f}.jsonl").exists()]
+        goods = {m["id"]: frozenset(m["classes"]) for path in goods_files for m in jsonl(path)}
+        self.marks = {m["id"]: Mark(m["id"], key(source, m["id"]) if m["image"] else None, m["text"], goods.get(m["id"], frozenset())) for m in jsonl(CORPUS / part / "marks.jsonl")}
         watch = jsonl(CORPUS / f"background/clients-{part}.jsonl")
-        self.watch = [Mark(m["id"], self.roles[part + "_bg"].get(m["id"]), m["text"]) for m in watch]
+        self.watch = [Mark(m["id"], self.roles[part + "_bg"].get(m["id"]), m["text"], goods.get(m["id"], frozenset())) for m in watch]
         self.brand = {m["id"]: m["brand"] for m in watch}  # the usual 100 clients, which every load figure is about
         fixed = CORPUS / "background/clients-corrected.jsonl"  # client marks from corrected records; their load is reported apart
         extra = [fixed] if part == "open" and fixed.exists() else []
-        self.watch += [Mark(m["id"], key(source, Path(m["image"]).stem) if m["image"] else None, m["text"]) for path in extra for m in jsonl(path)]
+        self.watch += [Mark(m["id"], key(source, Path(m["image"]).stem) if m["image"] else None, m["text"], goods.get(m["id"], frozenset())) for path in extra for m in jsonl(path)]
         self._same = {}
         self.files = [*(SOURCES[s] / "marks.jsonl" for s in ("w1", "w2")), *(CORPUS / part / f for f in ("marks.jsonl", "pairs.jsonl")),
-                      CORPUS / f"background/clients-{part}.jsonl", *extra, *(WORK / f"store/{f}.json" for f in ("roles", "lettering", "drawn_names", "texts")), WORK / "vec/describe.json"]
+                      CORPUS / f"background/clients-{part}.jsonl", *extra, *goods_files, *(WORK / f"store/{f}.json" for f in ("roles", "lettering", "drawn_names", "texts")), WORK / "vec/describe.json"]
 
     def cases(self):
         """The answers. Only for the reports, never for a cut-off."""
@@ -303,7 +307,9 @@ abstract black blue bold bottom brown circular colorful colourful cartoon centra
 half holding inner jumping large leaping left letter light line lines little lying main orange ornate outline outlined outstretched pair pink pink purple red
 right running seated separate side silhouette silver simple single sitting small smiling solid standing striped styled stylised stylized three two walking wavy white yellow young
 animal animals body design element elements face figure figures group hand hands head heads image motif object objects pattern people person part picture shape shaped
-tail thing top""".split())
+tail thing top
+arc baby background bar box boy child colored coloured container drawing girl graphic horizontal human label leave like man mark open overlapping package packaging plus product profile shopping sign sketch structure
+texture trademark woman""".split())
 
 
 def objects(data):
@@ -312,8 +318,8 @@ def objects(data):
     out = {}
     for k, answer in said.items():
         names = [what for what, _ in listed(figures.get(k))] + ([described(answer)["subject"].lower()] if nameable(answer) else [])
-        words = {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us")) else w
-                 for n in names if not NO_DRAWING.search(n) for w in re.findall(r"[a-z]{3,}", PLAIN_SHAPE.sub(" ", n)) if w not in NOT_AN_OBJECT}
+        words = {w for n in names if not NO_DRAWING.search(n) for w in re.findall(r"[a-z]{3,}", PLAIN_SHAPE.sub(" ", n))}
+        words = {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us")) else w for w in words - NOT_AN_OBJECT} - NOT_AN_OBJECT
         if words:
             out[k] = words
     return out
@@ -332,6 +338,31 @@ def same_object(check, things):
         return table[0] @ table[1].T > 0
     f = lambda clients, applications: check(clients, applications)
     f.only = shown
+    return f
+
+
+def same_thing_check(data):
+    """Logos that show the same thing on the same goods, however differently it is drawn. The rarer the thing in the neutral week, the
+    higher the score, so the cut-off leaves out leaves and stars by itself. Unknown goods count as the same goods."""
+    things = objects(data)
+    seen = collections.Counter(w for m in data.neutral["I"] for w in things.get(m.image, ()))
+    rare = lambda w: float(np.log(len(data.neutral["I"]) / max(1, seen[w])))
+
+    def f(clients, applications):
+        out, showing = np.full((len(clients), len(applications)), np.nan, np.float32), collections.defaultdict(list)
+        for j, m in enumerate(applications):
+            for w in things.get(m.image, ()):
+                showing[w].append(j)
+        known = [j for j, m in enumerate(applications) if m.image in things]
+        for i, m in enumerate(clients):
+            if m.image in things:
+                out[i, known] = 0
+                for w in things[m.image]:
+                    for j in showing[w]:
+                        if not m.classes or not applications[j].classes or m.classes & applications[j].classes:
+                            out[i, j] = max(out[i, j], rare(w))
+        return out
+    f.absolute = True
     return f
 
 
@@ -388,7 +419,7 @@ def cutoff(neutral, strictness):
 def cached(data, name, inputs, make):
     """Scores are saved under a hash of the marks, the weeks, the vectors and this code, so they cannot be reused for others."""
     here = Path(__file__).parent
-    code = [here / f for f in ("scores.py", "train.py", "describe.py")]
+    code = [here / f for f in ("scores.py", "train.py", "describe.py", "figures.py")]
     path = WORK / f"sc/{data.part}__{name}__{fingerprint(*data.files, *code, *inputs)}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())

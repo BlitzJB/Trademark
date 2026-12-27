@@ -2,8 +2,8 @@
 
 Separate strict alarms for marks that look alike: logo against logo, typed name against logo, and typed names
 that look alike. Any alarm that trips makes the pair a candidate for an agent to look into. Built to run next
-to the name and logo-reading alarms, not alone. Status: review rounds 1 and 2 worked in; the
-held-out part of the corpus has not been scored.
+to the name and logo-reading alarms, not alone. Status: review rounds 1 to 3 worked in. The
+held-out part was scored once, by the review thread, on the round 2 version; nothing here was changed because of it.
 
 ## Results, open part of the failure corpus
 
@@ -11,7 +11,7 @@ held-out part of the corpus has not been scored.
 those. The visual alarms catch **33 of the 34**. The one left is Sony against Barão das Capas, where the picture we hold
 shows no link. Most of the other catches below are typed names, which other alarms catch too.
 
-"All alarms" adds the name, logo-reading and filing alarms, with their files of 27 December, 14:25 UTC. Those files keep changing.
+The tables by strictness, by alarm and on unseen cases below are from round 2. "All alarms" adds the name, logo-reading and filing alarms, with their files of 27 December, 14:25 UTC. Those files keep changing.
 
 | Nothing exempted | Visual alarms alone | All alarms |
 |---|---|---|
@@ -20,8 +20,8 @@ shows no link. Most of the other catches below are typed names, which other alar
 | Real conflicts caught, corrected records | 661 | 738 (737 without 0449) |
 | Constructed conflicts caught | 365 of 381 | |
 | Harmless near misses that trip | 51 of 253 | |
-| Trips per client in a real week (journal 2292) | 8.5 | 41.6 |
-| ... the 33 clients with a logo | 18.2 | **64.8** |
+| Trips per client in a real week (journal 2292) | 9.0 | 42.0 |
+| ... the 33 clients with a logo | 19.7 | **66.0** |
 | ... the 67 clients with only names | 3.7 | 30.1 |
 
 Plan the agent step on the two client groups, not on the average. The other alarms alone catch 692 at 36.5 trips.
@@ -56,6 +56,29 @@ rule on four fifths of the cases and scores the rest, six times over: **721 to 7
 choosing on every case gets 727 and our list gets 727. Alone: 631 to 638 against 651. This covers only the choice of visual
 checks; the other alarms were tuned on these cases too. The checks for figures were designed after seeing 0631 and 0702,
 so those two catches are not evidence for new cases.
+
+### Changes in round 3: changed copies
+
+The reviewer printed 59 new devices on 59 real packs, exactly or changed, 885 packs in all. The cut-offs were set on issue 2291
+only, and these packs were scored afterwards. The figures are for the detail matching alone:
+
+| Copy, on bare artwork | Before, of 59 | Now, of 59 |
+|---|---|---|
+| exact, on its own paper / as ink only | 38 / 25 | 38 / 27 |
+| mirrored | 10 | 28 |
+| one flat colour | 12 | 23 |
+| redrawn / redrawn, recoloured and turned | 8 / 4 | 14 / 11 |
+| line drawing | 0 | 0 |
+| all 15 kinds, of 885 | 251 | 332 |
+
+- Details are also matched mirrored and with light and dark swapped, and logos that have a drawing get a cut-off of their own,
+  because the letters of wordmarks turn up on every pack.
+- 17 text-heavy packs were never searched, because the vision model's answer was cut off. They are now.
+- Two logos that show the same thing on the same goods trip, however differently it is drawn. The rarer the thing, the higher the
+  score, so the cut-off itself leaves out things on more than about 1% of logos: lions, cows and peacocks count, lotuses and crowns do not.
+- Pictures with too few details are now unknown instead of 0.
+
+Recall is unchanged (647 alone; all alarms unchanged). Load: visual 8.5 to 9.0 trips per client a week, all alarms +0.4.
 
 ### Changes in round 2: a client's device on someone else's pack
 
@@ -146,10 +169,9 @@ across all threads, one of them GLOBE against its Tamil spelling.
 - **Source style.** Mismatched pairs from one source trip more than the design rate: up to 0.8% for whole
   pictures, and 1% to 3% for Portuguese names with some text checks, against 50% to 90% for true pairs.
   `control.py` prints this for every check. Recall is not explained by it, but load outside India would be higher.
-- **The same thing drawn differently is not covered.** Two journal logos of the same thing (lion, lotus, crown) trip the check on
-  figure names in 2.7% of pairs, the check on what is drawn in 5.6%, and the check that compares only logos showing the same thing in
-  4.4%. The figure-name check mostly finds the same unusual wording, and rests on one word ("leaping") for PUMA against SOL.
-- A client's device in one flat colour on a busy pack is missed more often than not.
+- **The same thing drawn differently is covered only in part:** for uncommon things, on goods in the same class. No open case tests
+  it. The figure-name check mostly finds the same unusual wording, and rests on one word ("leaping") for PUMA against SOL.
+- A client's device that was redrawn, recoloured or put in one flat colour on a busy pack is missed more often than not.
 - The corpus backs a visual claim for only a few kinds of conflict: wordless pictures (19 real cases), same picture
   with unlike names (11), and packs (25, of which 21 are also caught by names). There are at most 2 real cases of the
   same object drawn differently, a client symbol in a busier logo, or another brand's logo in the artwork, and none
@@ -165,7 +187,7 @@ across all threads, one of them GLOBE against its Tamil spelling.
 
     pip install -r evals/visual_alarms/requirements.txt
     export VISUAL_WORK=work FAILURE_CORPUS=.../failure-corpus EVAL_SUITES=.../suites
-    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # 10 minutes and 4 GB the first time
+    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # 17 minutes and 4 GB the first time
     python -m evals.visual_alarms.curve  OTHER_THREADS_RESULTS...
     python -m evals.visual_alarms.control
     python -m evals.visual_alarms.crossval OTHER_THREADS_RESULTS...      # about 15 minutes the first time

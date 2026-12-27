@@ -6,9 +6,10 @@ from PIL import Image, ImageDraw
 
 from evals.visual_alarms.alarms import unjudged
 from evals.visual_alarms.common import fingerprint
-from evals.visual_alarms.details import points, shared
+from evals.visual_alarms.describe import busy
+from evals.visual_alarms.details import points, shared, turns
 from evals.visual_alarms.figures import figure_views, read
-from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, same_object, spread
+from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, same_object, same_thing_check, spread
 from evals.visual_alarms.views import pieces, plain, plain_views, square, views, windows
 
 
@@ -142,3 +143,35 @@ def test_same_object_only_speaks_about_logos_that_show_the_same_thing():
     marks = [Mark(k, k, None) for k in "abc"]
     f = same_object(lambda c, a: np.zeros((len(c), len(a))), {"a": {"lion"}, "b": {"lion", "crown"}})
     assert f.only(marks, marks).tolist() == [[True, True, False], [True, True, False], [False, False, False]]
+
+
+def test_details_are_found_mirrored_and_in_negative():
+    rng = np.random.default_rng(1)
+    image = Image.new("RGB", (300, 300), "white")
+    for _ in range(60):
+        x, y = rng.integers(0, 300, 2)
+        ImageDraw.Draw(image).polygon([(x + int(a), y + int(b)) for a, b in rng.integers(-30, 30, (4, 2))], fill=tuple(int(v) for v in rng.integers(0, 255, 3)))
+    a, device = np.asarray(image), points(image, 400)
+    for changed in (255 - a, a[:, ::-1]):
+        pack = points(Image.fromarray(changed.copy()), 2500)
+        assert max(shared(t, pack) for t in turns(device)) > 30 > 2 * shared(device, pack)
+
+
+def test_a_picture_without_details_is_unknown_and_not_zero():
+    blank = points(Image.new("RGB", (50, 50), "white"), 400)
+    assert np.isnan(shared(blank, blank))
+
+
+def test_an_answer_cut_off_before_the_type_counts_as_a_pack():
+    assert busy('{"text": "NET WT 500 G INGREDIENTS', [])
+    assert not busy('{"text": "", "type": "symbol only"}', [])
+
+
+def test_the_same_rare_thing_on_the_same_goods_scores_and_on_other_goods_does_not(monkeypatch):
+    monkeypatch.setattr("evals.visual_alarms.scores.objects", lambda data: {"a": {"lion"}, "b": {"lion", "leaf"}, "c": {"leaf"}})
+    data = Data.__new__(Data)
+    data.neutral = {"I": [Mark("n1", "a", None)] + [Mark(f"n{i}", "c", None) for i in range(2, 12)]}
+    score = lambda x, y, one=(5,), two=(5,): same_thing_check(data)([Mark("x", x, None, frozenset(one))], [Mark("y", y, None, frozenset(two))])[0, 0]
+    assert score("a", "b") > score("b", "c") >= 0
+    assert score("a", "b", two=(25,)) == 0 and score("a", "b", two=()) == score("a", "b")
+    assert np.isnan(score("a", "nothing listed"))

@@ -38,7 +38,7 @@ def write():
     keys = [k for k in keys if k not in out]
     for i in range(0, len(keys), 1000):
         batch = keys[i:i + 1000]
-        answers = model.generate([{"prompt": prompt, "multi_modal_data": {"image": small(k)}} for k in batch], SamplingParams(temperature=0, max_tokens=200), use_tqdm=False)
+        answers = model.generate([{"prompt": prompt, "multi_modal_data": {"image": small(k)}} for k in batch], SamplingParams(temperature=0, max_tokens=500), use_tqdm=False)
         out.update((k, a.outputs[0].text) for k, a in zip(batch, answers))
         save("vec/describe.json", out)
         print(len(out), len(keys), flush=True)
@@ -62,8 +62,10 @@ def lettering():
 
 
 def busy(answer, figures):
-    """Is this a pack, a label, a photo, or a logo with many figures? answer and figures are the two answers of the vision model."""
-    return bool(re.search("pack|label|photo", read(answer)["type"])) or len(figures) >= 6
+    """Is this a pack, a label, a photo, or a logo with many figures? answer and figures are the two answers of the vision model.
+    An answer without a type was cut off because the picture is full of text, and those are packs too."""
+    kind = read(answer)["type"]
+    return not kind or bool(re.search("pack|label|photo", kind)) or len(figures) >= 6
 
 
 def embed():
