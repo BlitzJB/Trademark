@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from .matchers import compact, normalise
-from .name_matchers import (Aligned, Compared, Grams, Inside, NameMatcher, Pronouncer, Vectors, Words, consonants,
+from .name_matchers import (Aligned, Compared, Grams, Indic, Inside, NameMatcher, Pronouncer, Vectors, Words, consonants,
                             folded, framed, letter_costs, sound_costs, upper)
 
 # -- sound, the way names are respelt in India ---------------------------------------------
@@ -204,6 +204,7 @@ class ShortCode(NameMatcher):
         if len(initials) > 1:
             tries.append(("whole", initials, 0.95))
         tries += [("whole", i, 0.95) for i in others]
+        tries += [("token", i, 0.9) for i in {initials} | others if len(i) > 2]       # DELHI PUBLIC SCHOOL / DPS INTERNATIONAL
         if len(initials) > 2:
             tries.append(("initials", initials, 0.5))
         if "#" in shape and len(shape) > 2:
@@ -333,20 +334,37 @@ class SaidAcrossScripts(NameMatcher):
 # -- meaning of Indian words -----------------------------------------------------------------------------
 
 class IndianWords(NameMatcher):
-    """Indian words in Latin letters against their English meaning, or another Indian word for it (NEELKAMAL / BLUE LOTUS)."""
+    """Indian words in Latin letters against their English meaning, or another Indian word for it (NEELKAMAL / BLUE LOTUS).
+
+    Trade words and words that very many names have say little, so SONA BRAND is nearly as close to BANGARAM as SONA is.
+    """
+    TRADE = set("chhap chaap chap brand marka mark super new royal premium special".split())
+    OFTEN = 60                 # an untranslated word in this many names counts as a trade word
 
     def __init__(self, name):
         super().__init__(name)
         self.indian, self.english, self.meanings, self.count = {}, {}, [], 0
-        for line in (Path(__file__).parent / "indian_words.txt").read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.startswith("#"):
-                indian, english = (part.split() for part in line.split("="))
-                for word in indian:
-                    self.indian.setdefault(indian_sound(word), set()).add(self.count)
-                for word in english:
-                    self.english.setdefault(word, set()).add(self.count)
-                self.meanings.append(" ".join(english))
+        self.often = Counter()
+        for indian, english in self._lines("indian_words.txt"):
+            for word in indian:
+                self.indian.setdefault(indian_sound(word), set()).add(self.count)
+            for word in english:
+                self.english.setdefault(word, set()).add(self.count)
+            self.meanings.append(" ".join(english))
+            self.count += 1
+        for indian, (idea, *_) in self._lines("indian_words_more.txt"):
+            if idea not in self.english:
+                self.english[idea] = {self.count}
+                self.meanings.append(idea)
                 self.count += 1
+            for word in indian:
+                self.indian.setdefault(indian_sound(word), set()).update(self.english[idea])
+
+    @staticmethod
+    def _lines(file):
+        for line in (Path(__file__).parent / file).read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.startswith("#"):
+                yield tuple(part.split() for part in line.split("="))
 
     def _look(self, word):
         """[(ideas, is it Indian)] for a word, or for the two or three Indian words it is made of."""
@@ -370,14 +388,18 @@ class IndianWords(NameMatcher):
 
     @lru_cache(maxsize=None)
     def _ideas(self, name):
-        found, unknown = [], 0
-        for word in normalise(name).split():
-            looked = self._look(word)
+        found, unknown, words = [], 0, normalise(name).split()
+        only_trade = all(w in self.TRADE for w in words)
+        for word in words:
+            looked = self._look(word) if word not in self.TRADE or only_trade else []
             found += looked
-            unknown += not looked and len(word) > 2
+            if not looked and len(word) > 2:
+                unknown += 0.1 if word in self.TRADE or self.often[word] >= self.OFTEN else 1
         return found, unknown
 
     def fit(self, names):
+        self.often = Counter(w for n in names for w in set(normalise(n).split()))
+        self._ideas.cache_clear()
         self.right = [self._ideas(n) for n in names]
         self.having = {}
         for i, (found, _) in enumerate(self.right):
@@ -481,6 +503,89 @@ class MovedPart(NameMatcher):
         return max((first.keys() & their_last.keys()) | (last.keys() & their_first.keys()), key=len, default="")
 
 
+# What the swaps of an Indian accent or alphabet cost, where any other letter costs 1.
+ACCENT = {frozenset(pair): cost for pairs, cost in (("vb fp sj sc jc bp dt gk ao ei yj", 0.15), ("vp bf iy zj zs uo ae ai lr", 0.35)) for pair in pairs.split()}
+
+
+def accent(name):
+    """A name in one spelling, whatever its script, for a comparison under accent_costs (VIVO / BHIBHO)."""
+    parts = re.findall(r"[\u0900-\u0d7f]+|[^\u0900-\u0d7f]+", normalise(Indic._whole(name)).replace(" ", ""))
+    said = "".join(_read_indian(p) if script(p) else "".join(c for c in latin(p).lower() if c.isascii()) for p in parts)
+    return re.sub(r"^i(?=s[kptcmnl])", "", indian_sound(said) if said else "")           # ISKOOL, ISTAAR
+
+
+def _read_indian(word):
+    from indic_matching.sounds import fine_keys
+    return fine_keys(word)[0]
+
+
+def accent_costs():
+    symbols = "abcdefghijklmnopqrstuvwxyz0123456789"
+    swap = np.array([[0 if a == b else ACCENT.get(frozenset((a, b)), 0.6 if a in "aeiou" and b in "aeiou" else 1) for b in symbols]
+                     for a in symbols], dtype=np.float32)
+    return list(symbols), swap, None
+
+
+class MovedSyllables(NameMatcher):
+    """A long word turned round at any point, or its three or more syllables in another order (VOLINI / LIVONI)."""
+    SHORTEST = 5
+
+    def _keys(self, name):
+        for word in {*normalise(name).split(), compact(name)}:
+            if len(word) >= self.SHORTEST:
+                yield min(word[i:] + word[:i] for i in range(len(word))), word
+                syllables = re.findall(r"[^aeiou\d]*[aeiou]+(?:[^aeiou\d]+$)?", indian_sound(word)) if word.isascii() else []
+                if len(syllables) >= 3:
+                    yield tuple(sorted(syllables)), word
+
+    def fit(self, names):
+        self.total, self.having = len(names), {}
+        for i, name in enumerate(names):
+            for key, word in self._keys(name):
+                self.having.setdefault(key, []).append((i, word))
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            for key, word in self._keys(name):
+                row[[i for i, other in self.having.get(key, ()) if other != word]] = 1
+        return out
+
+    def why(self, client, application):
+        theirs = dict(self._keys(application))
+        return next((f"{word} / {theirs[key]}" for key, word in self._keys(client) if theirs.get(key, word) != word), "")
+
+
+class SaidDigit(NameMatcher):
+    """A digit inside a word, read aloud in English or Hindi (EKTA / 1TA)."""
+    DIGITS = {"0": "zero o shunya", "1": "ek one", "2": "do two to", "3": "teen tin three tri", "4": "char chau four for", "5": "panch five",
+              "6": "chhe six", "7": "saat sat seven", "8": "aath eight ate", "9": "nau nav nava nine", "10": "das dash ten"}
+
+    def _read(self, name):
+        found = re.fullmatch(r"([a-z]*)(\d{1,2})([a-z]*)", compact(name))
+        if not found or found[2] not in self.DIGITS or len(found[1] + found[3]) < 2:
+            return set()
+        return {indian_sound(found[1] + word + found[3]) for word in self.DIGITS[found[2]].split()}
+
+    def fit(self, names):
+        self.total, self.said, self.read = len(names), {}, {}
+        for i, name in enumerate(names):
+            self.said.setdefault(indian_sound(name), []).append(i)
+            for key in self._read(name):
+                self.read.setdefault(key, []).append(i)
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            row[self.read.get(indian_sound(name), [])] = 1
+            for key in self._read(name):
+                row[self.said.get(key, [])] = 1
+        return out
+
+    def why(self, client, application):
+        return ", ".join(sorted((self._read(client) & {indian_sound(application)}) | (self._read(application) & {indian_sound(client)})))
+
+
 class FamilyStem(NameMatcher):
     """The start or end a client gives all its names, listed by the client as MC- or -PE (MC- / MCSLEEP)."""
     REST = 3                   # letters the rest of the word needs
@@ -506,7 +611,7 @@ class TwoWordIdea(NameMatcher):
     def _look(self, name):
         from indic_matching.matcher import _stem, concepts
         from indic_matching.sounds import tokens
-        words = tokens(name)
+        words = tokens(Indic._whole(name))
         pairs = {" ".join(map(_stem, two)) for two in zip(words, words[1:])}
         ideas = {}
         for word in words:
@@ -604,6 +709,9 @@ def name_alarms():
         ("sound", Words("sound: shared word", Aligned("", said, sound_costs), "best")),
         ("sound", Words("sound: shared word, Indian respelling", Share("", indian_sound, fuzz.ratio), "best")),
         ("sound", Words("sound: shared word, S for Z", Share("", s_for_z, fuzz.ratio), "best")),
+        ("sound", Words("sound: shared word, Indian accent", Aligned("", accent, accent_costs), "best")),
+        ("sound", Aligned("sound: Indian accent", accent, accent_costs)),
+        ("sound", SaidDigit("sound: digit read aloud")),
         ("lookalike", Aligned("lookalike: capitals", seen, letter_costs)),
         ("lookalike", Aligned("lookalike: small letters", lambda n: seen(n).lower(), lambda: letter_costs(True))),
         ("lookalike", Grams("lookalike: folded letters", lambda n: folded(latin(n)), (2, 4))),
@@ -616,6 +724,7 @@ def name_alarms():
         ("mainword", RareRun("main word: rare run")),
         ("mainword", MovedPart("main word: moved part")),
         ("mainword", SameStart("main word: same start")),
+        ("mainword", MovedSyllables("main word: moved syllables")),
         ("mainword", FamilyStem("family stem")),
         ("shortcode", ShortCode("short code")),
         ("script", SaidAcrossScripts("Indian scripts: said aloud")),
@@ -633,6 +742,9 @@ PLANTS = {
     "sound: shared word": ("KWIKFLOW TOOLS", "QUICKFLOE PAINTS"),
     "sound: shared word, Indian respelling": ("PHOOLWATI TOOLS", "FULVATI PAINTS"),
     "sound: shared word, S for Z": ("ZIVANTA TOOLS", "SIVANTA PAINTS"),
+    "sound: shared word, Indian accent": ("VOLTIVA TOOLS", "BHOLTIBHA"),
+    "sound: Indian accent": ("VOLTIVA", "BHOLTIBHA"),
+    "sound: digit read aloud": ("EKTARA", "1TARA"),
     "lookalike: capitals": ("NOVAREX", "И0VAREX"),
     "lookalike: small letters": ("modernix", "rnodemix"),
     "lookalike: folded letters": ("NOVAREX", "N0VAREX"),
@@ -646,14 +758,16 @@ PLANTS = {
     "main word: rare run": ("ZIVANTA", "THE ZIVANLEAF"),
     "main word: moved part": ("WINTECH", "TECHWIN"),
     "main word: same start": ("ZIVANTA", "ZIVANLEAF"),
+    "main word: moved syllables": ("VOLINIRA", "LIVONIRA"),
     "family stem": ("MC-", "MCSLEEP"),
     "short code": ("555", "PAANCH SAU PACHPAN"),
     "Indian scripts": ("टाटा", "TATA"),
     "Indian scripts: said aloud": ("GLOBE", "ગ્લોબ"),
-    "meaning: Indian words": ("NEELKAMAL", "BLUE LOTUS"),
+    "meaning: Indian words": ("KUTHIRAI", "GHODA BRAND"),
     "meaning: two-word ideas": ("FULL MOON", "POORNIMA"),
     "meaning": ("GOLDEN EAGLE", "THE GOLD EAGLE"),
     "meaning: shared word": ("WOLF", "LOBO"),
     "safety net: tuned embeddings": ("GLUCOVITA", "GLUCOVITTA"),
     "safety net: trained on conflicts": ("GLUCOVITA", "GLUCOVITTA"),
+    "weak signs together": ("SOFTIVA", "SOVTIBEL"),       # run_alarms.WEAK_SIGNS; kept last
 }

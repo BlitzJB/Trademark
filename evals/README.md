@@ -75,9 +75,12 @@ narrow alarms, and 20 besides. To set it up from nothing:
 
     python -m evals.embed_names VECTORS google/embeddinggemma-2 SUITE ... --prompt "task: sentence similarity | query: "
     python -m evals.train_name_models --suites cmad ttab --journal NAMES.json --vectors VECTORS --exclude CORPUS_MARKS ... --out MODELS
-    python -m evals.run_alarms --models MODELS --calibrate --budgets 2,0.2 20,8
+    python -m evals.run_alarms --models MODELS --calibrate --budgets 2,0.2 8,8 --weak-signs 100
     python -m evals.run_alarms --models MODELS --corpus DIR --week SUITE --readings FILE ... --out OUT --budgets 2,0.2
+
+`--weak-signs 100` adds an alarm that adds up what the others saw below their cut-offs. It goes to a folder of its own,
+because its trips are only worth keeping between marks on the same goods.
 
 `--alarms spelling,sound` runs only some alarms, and needs no embedding model unless one of the broad alarms is among them.
 
-`indian_words.txt` is a hand-made list that no speaker of the languages has checked.
+`indian_words.txt` and `indian_words_more.txt` are hand-made lists that no speaker of the languages has checked.
