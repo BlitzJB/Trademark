@@ -1,0 +1,37 @@
+// Reads and checks what a reader answered. Code decides whether an answer counts; the model never does.
+
+export const OUTCOMES = ['conflict', 'possible_conflict', 'set_aside'];
+export const REASONS = ['misread', 'ordinary_word', 'distant_goods'];
+const TEXTS = ['client_reads', 'application_reads', 'shared_feature', 'goods', 'for_client', 'against', 'note'];
+
+function lastJson(text) {
+  const fenced = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const start = text.indexOf('{');
+  const candidates = [...fenced.reverse(), start < 0 ? '' : text.slice(start, text.lastIndexOf('}') + 1)];
+  for (const c of candidates) {
+    try {
+      const value = JSON.parse(c);
+      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    } catch {
+      // try the next candidate
+    }
+  }
+  return undefined;
+}
+
+/** @returns {{answer?: object, problems: string[]}} problems are worded so they can be sent back to the reader. */
+export function checkAnswer(text, { goodsKnown }) {
+  const a = lastJson(text);
+  if (!a) return { problems: ['There was no JSON object I could read.'] };
+  const problems = [];
+  if (!OUTCOMES.includes(a.outcome)) problems.push(`"outcome" must be one of ${OUTCOMES.join(', ')}.`);
+  if (a.outcome === 'set_aside') {
+    if (!REASONS.includes(a.set_aside_reason)) problems.push(`"set_aside" needs a "set_aside_reason" of ${REASONS.join(', ')}.`);
+    if (a.set_aside_reason === 'distant_goods' && !goodsKnown)
+      problems.push('"distant_goods" cannot be used, because the goods of one side are unknown. Decide again.');
+  } else if (a.set_aside_reason) problems.push('"set_aside_reason" must be null unless the outcome is "set_aside".');
+  for (const k of TEXTS) if (typeof a[k] !== 'string' || !a[k].trim()) problems.push(`"${k}" is missing or empty.`);
+  if (!Array.isArray(a.missing)) problems.push('"missing" must be a list.');
+  if (typeof a.recognised !== 'boolean') problems.push('"recognised" must be true or false.');
+  return problems.length ? { problems } : { answer: a, problems };
+}
