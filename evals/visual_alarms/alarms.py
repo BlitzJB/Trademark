@@ -102,6 +102,19 @@ def run(data, strictness, alarms=ALARMS):
     return pairs, week, cutoffs
 
 
+def unjudged(data, pairs, alarms=ALARMS):
+    """[(pair, alarm, why)] for every pair of a kind the alarm judges that none of its checks could score."""
+    out = []
+    for alarm, members in alarms.items():
+        judges = {ab for kinds in members.values() for ab in kinds}
+        why = "the vision model named nothing specific in one of the pictures, or in both" if alarm == "picture idea in words" else "nothing to compare on one side"
+        for p in data.pairs:
+            client, application = data.marks[p["client_id"]], data.marks[p["application_id"]]
+            if client.kind + application.kind in judges and (p["pair_id"], alarm) not in pairs:
+                out.append((p["pair_id"], alarm, why))
+    return out
+
+
 def write(path, header, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -114,8 +127,11 @@ def main():
     ap.add_argument("--strictness", type=float, default=0.5)
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    pairs, week, cutoffs = run(Data(args.part), args.strictness)
-    write(args.out / "pairs.csv", ["pair_id", "alarm", "tripped", "score"], [(p, "logo: " + a, int(v > 0), round(v, 3)) for (p, a), v in sorted(pairs.items())])
+    data = Data(args.part)
+    pairs, week, cutoffs = run(data, args.strictness)
+    rows = [(p, "logo: " + a, int(v > 0), round(v, 3), "") for (p, a), v in pairs.items()]
+    rows += [(p, "logo: " + a, "na", "", why) for p, a, why in unjudged(data, pairs)]
+    write(args.out / "pairs.csv", ["pair_id", "alarm", "tripped", "score", "reason"], sorted(rows, key=lambda r: r[:2]))
     write(args.out / "week.csv", ["client_id", "application_id", "alarm", "score"], [(c, a, "logo: " + n, round(v, 3)) for (c, a, n), v in sorted(week.items())])
     # .txt, because the joint scorer reads every .csv it finds
     write(args.out / "settings" / "cutoffs.txt", ["alarm", "check", "kinds", "strictness", "cutoff"], cutoffs)
