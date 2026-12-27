@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// node run.mjs --lists lists.jsonl --out DIR --driver PATH/TO/claude-code-driver [options]
+// First agent:   node run.mjs --lists lists.jsonl --out DIR --driver PATH/TO/claude-code-driver [options]
+// Second agent:  the same with another --out, and --first DIR/results.jsonl of the first
 
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadLists } from './src/lists.mjs';
-import { StopRun, triageList } from './src/flow.mjs';
+import { StopRun, challengeList, triageList } from './src/flow.mjs';
 import { driverReaders } from './src/readers/driver.mjs';
 
 const { values: o } = parseArgs({
@@ -13,6 +14,7 @@ const { values: o } = parseArgs({
     lists: { type: 'string' },
     out: { type: 'string' },
     driver: { type: 'string' },
+    first: { type: 'string' }, // results of the first agent, for the second one to attack
     model: { type: 'string', default: 'claude-opus-5-5' },
     effort: { type: 'string', default: 'high' },
     limit: { type: 'string', default: '1000000' }, // lists to do in this run
@@ -36,22 +38,22 @@ const out = resolve(o.out);
 const workDir = join(out, 'work');
 await mkdir(workDir, { recursive: true });
 const resultsFile = join(out, 'results.jsonl');
-const done = new Set(
-  (await readFile(resultsFile, 'utf8').catch((e) => (e.code === 'ENOENT' ? '' : Promise.reject(e))))
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l).id),
-);
-const todo = (await loadLists(o.lists)).filter((c) => !done.has(c.id)).slice(0, limit);
+const readResults = async (file) => (await readFile(file, 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const done = new Set((await readResults(resultsFile).catch((e) => (e.code === 'ENOENT' ? [] : Promise.reject(e)))).map((r) => r.id));
+const first = o.first && new Map((await readResults(o.first)).map((r) => [r.id, r]));
+const todo = (await loadLists(o.lists)).filter((c) => !done.has(c.id) && (!first || first.has(c.id))).slice(0, limit);
 const readers = await driverReaders({ driverDir: resolve(o.driver), model: o.model, effort: o.effort });
 
 async function triageOne(list) {
-  const result = await triageList(list, { workDir, openReader: readers.openReader });
+  const ctx = { workDir, openReader: readers.openReader };
+  const result = first ? await challengeList(list, first.get(list.id), ctx) : await triageList(list, ctx);
   await appendFile(resultsFile, JSON.stringify({ ...result, model: o.model, effort: o.effort }) + '\n');
   done.add(list.id);
-  const kept = result.entries.filter((e) => e.outcome !== 'set_aside').length;
-  const seconds = Math.round(result.session.ms / 1000);
-  console.log(`${list.id}: ${kept} of ${result.entries.length} passed on, ${seconds} s${result.session.failure ? `, NOT CHECKED: ${result.session.failure}` : ''}`);
+  const count = (f) => result.entries.filter(f).length;
+  const session = result.challenge ?? result.session;
+  const second = first ? `, ${count((e) => e.brought_back)} of them brought back, ${count((e) => e.doubt)} doubted` : '';
+  const failed = session.failure ? `, NOT CHECKED: ${session.failure}` : '';
+  console.log(`${list.id}: ${count((e) => e.outcome !== 'set_aside')} of ${result.entries.length} passed on${second}, ${Math.round(session.ms / 1000)} s${failed}`);
 }
 
 let weekAtStart;

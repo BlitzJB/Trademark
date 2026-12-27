@@ -21,6 +21,11 @@ print(f"{len(runs)} lists, {len(entries)} entries")
 hidden = [x for x in entries if x[0]["group"] == "hidden conflict"]
 week = [x for x in entries if x[0]["group"] != "hidden conflict"]
 show("hidden conflicts", hidden)
+back = [x for x in entries if x[1].get("brought_back")]
+if any("challenge" in run for run in runs):
+    good = sum(k["group"] == "hidden conflict" or k["label"] in ("1", "2") for k, _ in back)
+    print(f"brought back by the second agent: {len(back)}, of them known to be good: {good}")
+    print(f"kept entries it doubted: {sum(bool(e.get('doubt')) for _, e in entries)}, hidden conflicts among them: {sum(bool(e.get('doubt')) for _, e in hidden)}")
 show("journal week, all", week)
 show("journal week, labelled clear", [x for x in week if x[0]["label"] == "2"])
 show("journal week, labelled arguable", [x for x in week if x[0]["label"] == "1"])

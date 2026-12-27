@@ -22,8 +22,8 @@ export async function loadLists(file) {
   });
 }
 
-export const prompt = async () =>
-  (await Promise.all(['rules', 'triage'].map((p) => readFile(join(PROMPTS, `${p}.md`), 'utf8')))).join('\n');
+export const prompt = async (job) =>
+  (await Promise.all(['rules', job].map((p) => readFile(join(PROMPTS, `${p}.md`), 'utf8')))).join('\n');
 
 const facts = (x, picture) => ({
   name: x.name ?? null,
