@@ -128,6 +128,15 @@ def test_files(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "out/items.tsv").read_text().splitlines()[1:] == ["K\ty\t2"]
     assert "K\tx\tunrelated goods\tsound: English" in (tmp_path / "out/dropped.tsv").read_text()
 
+    # On the Registry's list the client may object on any goods, unless its record says otherwise.
+    monkeypatch.setattr(flag_filter, "entries_of", lambda path: [(1, "1 K, found well known")])
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--registry", "list.pdf"])
+    flag_filter.main()
+    assert "2 flags, 2 left in 2 items" in (printed := capsys.readouterr().out) and "1 of 1 clients well known" in printed
+    write(tmp_path / "c/background/clients-open.jsonl", mark("k1", [5], brand="K", well_known=False), mark("k2", [], brand="K"))
+    flag_filter.main()
+    assert "2 flags, 1 left in 1 items" in capsys.readouterr().out
+
 
 def test_filings_of_one_mark_are_one_item():
     key = flag_filter.same_mark
