@@ -1,0 +1,7 @@
+numpy
+opencv-python-headless
+pillow
+pyyaml
+rapidfuzz
+rapidocr>=3.10
+onnxruntime
