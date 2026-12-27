@@ -94,6 +94,25 @@ def views(image, boxes, wanted):
     return {k: v for k, v in out.items() if k in wanted and (min(v.size) >= 4 or k == "full")}
 
 
+def windows(image, sizes=(0.2, 0.3, 0.45)):
+    """Overlapping squares of three sizes, for a pack that may carry a device anywhere. Nearly empty ones are left out."""
+    a = np.asarray(image.convert("RGB"))
+    h, w = a.shape[:2]
+    out, done = {}, set()
+    for size in sizes:
+        side = min(int(size * max(h, w)), h, w)
+        if side < 32 or side in done:
+            continue
+        done.add(side)
+        starts = lambda length: np.linspace(0, length - side, 1 + int(np.ceil((length - side) / (side / 2)))).astype(int)
+        for y in starts(h):
+            for x in starts(w):
+                part = a[y:y + side, x:x + side]
+                if (np.abs(part.astype(int) - background(part)).max(2) > 40).mean() > 0.03:
+                    out[f"w{len(out)}"] = Image.fromarray(part)
+    return out or {"w0": Image.fromarray(a)}
+
+
 def plain(image, bg=None):
     """One plain style: dark on white, whatever the colours or the scan."""
     a = np.asarray(image.convert("RGB")).astype(np.float32)

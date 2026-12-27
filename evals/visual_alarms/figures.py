@@ -192,7 +192,9 @@ def embed():
     rows = [(key, what) for key, answer in load("vec/figures.json").items() for what, _ in read(answer) if what]
     model = SentenceTransformer("google/embeddinggemma-2", device="cuda", model_kwargs={"dtype": torch.bfloat16})
     encode = lambda texts: np.asarray(model.encode(texts, batch_size=256, normalize_embeddings=True, show_progress_bar=False), np.float16)
-    np.savez(WORK / "vec/figure_words.npz", id=np.array([k for k, _ in rows]), what=np.array([w for _, w in rows]), v=encode([w for _, w in rows]))
+    names = sorted({t.casefold() for t in load("store/texts.json")})  # typed names in small letters, as the figures are named
+    np.savez(WORK / "vec/figure_words.npz", id=np.array([k for k, _ in rows]), what=np.array([w for _, w in rows]), v=encode([w for _, w in rows]),
+             name=np.array(names), name_v=encode(names))
 
 
 if __name__ == "__main__":

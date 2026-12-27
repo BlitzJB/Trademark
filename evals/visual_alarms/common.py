@@ -57,4 +57,4 @@ def fingerprint(*paths):
 
 def model_files(model):
     """Everything saved for one model: its vectors for each kind of look, and for typed names."""
-    return sorted(p for kind in ("", "_plain", "_figures", "_text") if (p := WORK / f"vec/{model}{kind}.npz").exists())
+    return sorted(p for kind in ("", "_plain", "_figures", "_windows", "_text") if (p := WORK / f"vec/{model}{kind}.npz").exists())

@@ -14,7 +14,8 @@ from pathlib import Path
 import numpy as np
 
 from .common import CORPUS, SOURCES, WORK, fingerprint, jsonl, key, load
-from .describe import read as described
+from .describe import busy, lettering, read as described
+from .figures import read as listed
 
 SYMBOLS, LETTERS = ["sym0", "sym1", "sym2"], ["txt", "txt0"]
 CROPS = ["c0", "c1", "c2", "c3", "c4", "L", "R", "T"]
@@ -22,7 +23,8 @@ PIECES = ["bart", "bsym0", "bsym1", "k0", "k1", "k2", "k3", "b0", "b1", "b2", "b
 COLOUR, BOXED = [f"{k}{i}" for i in range(6) for k in "fhi"], [f"{k}{i}" for i in range(6) for k in "gmno"]  # figures.py
 OWN_LEVEL = {"own-boxed": ["bfull", *BOXED], "own-colour": ["bfull", *COLOUR], "own-figure": ["bfull", *COLOUR, *BOXED],
              "own-piece": ["bfull", *PIECES], "own-all": ["bfull", *PIECES, *COLOUR, *BOXED],
-             "own-part": ["full", "art", *SYMBOLS, "L", "R", "T"], "own-crop": ["full", "art", *SYMBOLS, *CROPS]}  # each look on its own level, see look_check
+             "own-part": ["full", "art", *SYMBOLS, "L", "R", "T"], "own-device": ["full", "art", *SYMBOLS], "own-crop": ["full", "art", *SYMBOLS, *CROPS]}  # each look on its own level, see look_check
+WINDOWS = [f"w{i}" for i in range(300)]
 # check: (looks of the client, looks of the application). DRAWING is the logo with its words painted out.
 CHECKS = {
     "whole": [(["full"], ["full"])],
@@ -61,7 +63,7 @@ class Data:
 
     def __init__(self, part="open"):
         self.part, source, self.roles = part, "open" if part == "open" else "held", load("store/roles.json")
-        self.lettering = load("store/lettering.json")
+        self.lettering = lettering()
         # the word finder reads nothing in 3% of logos, and half of those do have words: ask the describer before calling a logo wordless
         self.wordless = {k for k, answer in load("vec/describe.json").items() if not self.lettering[k][0] and len(described(answer)["text"]) < 2}
         neutral, self.week = journal("w1"), journal("w2")
@@ -121,8 +123,9 @@ class Data:
 
 class Vectors:
     def __init__(self, model, data, project=None, kind=""):
-        """kind: "" for the usual looks, "plain" for the plain-style ones, "figures" for those plus every figure alone."""
-        files = [np.load(WORK / f"vec/{model}{k}.npz") for k in {"": [""], "plain": ["_plain"], "figures": ["_plain", "_figures"]}[kind]]
+        """kind: "" for the usual looks, "plain" for the plain-style ones, "figures" for those plus every figure alone, "windows" for the
+        usual looks plus the squares of busy pictures."""
+        files = [np.load(WORK / f"vec/{model}{k}.npz") for k in {"": [""], "plain": ["_plain"], "figures": ["_plain", "_figures"], "windows": ["", "_windows"]}[kind]]
         ids, looks, self.v = (np.concatenate([z[f] for z in files]) for f in ("id", "view", "v"))
         self.v = self.v.astype(np.float32)
         if project is not None:
@@ -150,6 +153,8 @@ class Vectors:
                     found = [self.at.get((m.image, "full"))]
             else:
                 found = [self.at.get((m.image, w)) for w in wanted]
+                if "art" in wanted and "full" not in wanted and m.image in self.wordless and not any(f is not None for f in found):
+                    found = [self.at.get((m.image, "full"))]  # a wordless logo of one blob is its own drawing
             found = [f for f in found if f is not None]
             rows += found
             owner += [j] * len(found)
@@ -178,32 +183,33 @@ def picture_check(vectors, check):
     return f
 
 
-def look_check(vectors, data, looks):
+def look_check(vectors, data, looks, others=None):
     """Like picture_check, but every look is first measured against its own neutral likenesses.
 
     With many looks a side, the best raw match is nearly always two ordinary letters. An O resembles thousands of
-    neutral pieces and a leaping cat almost none, so each look gets its own mean and spread before the best is taken."""
+    neutral pieces and a leaping cat almost none, so each look gets its own mean and spread before the best is taken.
+    With others, looks of either mark are compared with others of the other mark: a device against every window of a pack."""
     levels = {}
 
-    def level(marks, neutral):
+    def level(marks, mine, neutral, theirs):
         """Per look of these marks: vectors, owner, mean and spread of its 200 closest neutral marks. The three closest are
         left out for everyone, because a neutral mark would otherwise be compared with itself."""
-        key = tuple(m.image for m in marks), id(neutral)
+        key = tuple(m.image for m in marks), id(mine), id(neutral)
         if key not in levels:
-            v, owner = vectors.looks(marks, looks)
-            theirs, their_owner = vectors.looks(neutral, looks)
-            starts = np.flatnonzero(np.r_[True, np.diff(their_owner) > 0])
+            v, owner = vectors.looks(marks, mine)
+            w, w_owner = vectors.looks(neutral, theirs)
+            starts = np.flatnonzero(np.r_[True, np.diff(w_owner) > 0])
             mean, sd = np.zeros(len(v), np.float32), np.ones(len(v), np.float32)
             for i in range(0, len(v), 1000):
-                top = -np.partition(-np.maximum.reduceat(v[i:i + 1000] @ theirs.T, starts, axis=1), 200, axis=1)[:, :200]
+                top = -np.partition(-np.maximum.reduceat(v[i:i + 1000] @ w.T, starts, axis=1), 200, axis=1)[:, :200]
                 top = -np.sort(-top, axis=1)[:, 3:]
                 mean[i:i + 1000], sd[i:i + 1000] = top.mean(1), np.maximum(top.std(1), 5e-3)
             levels[key] = v, owner, mean, sd
         return levels[key]
 
-    def f(clients, applications):
-        v, owner, mean, sd = level(clients, data.neutral["I"])
-        w, w_owner, w_mean, w_sd = level(applications, data.neutral_clients["I"])
+    def one(clients, applications, mine, theirs, neutral_clients):
+        v, owner, mean, sd = level(clients, mine, data.neutral["I"], theirs)
+        w, w_owner, w_mean, w_sd = level(applications, theirs, neutral_clients, mine)
         out = np.full((len(clients), len(applications)), np.nan, np.float32)
         if len(v) and len(w):
             rows, columns = (np.flatnonzero(np.r_[True, np.diff(o) > 0]) for o in (owner, w_owner))
@@ -212,7 +218,11 @@ def look_check(vectors, data, looks):
                 s = 0.5 * ((s - mean[a:b, None]) / sd[a:b, None] + (s - w_mean) / w_sd)
                 out[owner[a], w_owner[columns]] = np.maximum.reduceat(s.max(0), columns)
         return out
-    return f
+
+    if others is None:
+        return lambda clients, applications: one(clients, applications, looks, looks, data.neutral_clients["I"])
+    # too few of the 500 neutral clients are packs, so both levels come from every neutral mark
+    return lambda clients, applications: np.fmax(one(clients, applications, looks, others, data.neutral["I"]), one(clients, applications, others, looks, data.neutral["I"]))
 
 
 def name_check(vectors, prompt, looks=("full", "txt")):
@@ -253,18 +263,76 @@ def idea_check(model, field):
     return lambda clients, applications: best(*side(clients), len(clients), *side(applications), len(applications))
 
 
-def figure_words_check(model):
-    """The closest two figures of the two logos, by what a vision model calls them. Generic names (circle, emblem) are left out."""
+def figure_rows():
+    """{picture: rows of its figures in figure_words.npz}. Generic names (circle, emblem) are left out."""
     z, rows = np.load(WORK / "vec/figure_words.npz"), {}
     for i, (k, what) in enumerate(zip(z["id"], z["what"])):
         if not NO_DRAWING.search(what) and not PLAIN_SHAPE.search(what):
             rows.setdefault(k, []).append(i)
-    v = z["v"].astype(np.float32)
+    return rows
+
+
+def figure_words_check(model):
+    """The closest two figures of the two logos, by what a vision model calls them. Mostly pairs named in the same unusual
+    words: a lion against another lion is too common to trip, see same_object."""
+    v, rows = np.load(WORK / "vec/figure_words.npz")["v"].astype(np.float32), figure_rows()
 
     def side(marks):
         found = [(i, j) for j, m in enumerate(marks) for i in rows.get(m.image, [])]
         return v[[i for i, _ in found]], np.array([j for _, j in found], int)
     return lambda clients, applications: best(*side(clients), len(clients), *side(applications), len(applications))
+
+
+def figure_name_check(model="gemma"):
+    """A typed name against the names of the figures in a logo: LEO or LION against a drawn lion."""
+    z, rows = np.load(WORK / "vec/figure_words.npz"), figure_rows()
+    said, names, name_at = z["v"].astype(np.float32), z["name_v"].astype(np.float32), {n: i for i, n in enumerate(z["name"])}
+
+    def side(marks):
+        if marks[0].image:
+            found = [(i, j) for j, m in enumerate(marks) for i in rows.get(m.image, [])]
+            return said[[i for i, _ in found]], np.array([j for _, j in found], int)
+        there = [j for j, m in enumerate(marks) if m.text.casefold() in name_at]
+        return names[[name_at[marks[j].text.casefold()] for j in there]], np.array(there, int)
+    return lambda clients, applications: best(*side(clients), len(clients), *side(applications), len(applications))
+
+
+# words in a figure's name that do not say what it is: how it is drawn or posed, parts that many things have, and joining words
+NOT_AN_OBJECT = set("""a an and at behind between by for from in inside into its of on or over the through to under up with within
+abstract black blue bold bottom brown circular colorful colourful cartoon central curved dark decorative drawn double facing floral flying geometric gold golden gray green grey
+half holding inner jumping large leaping left letter light line lines little lying main orange ornate outline outlined outstretched pair pink pink purple red
+right running seated separate side silhouette silver simple single sitting small smiling solid standing striped styled stylised stylized three two walking wavy white yellow young
+animal animals body design element elements face figure figures group hand hands head heads image motif object objects pattern people person part picture shape shaped
+tail thing top""".split())
+
+
+def objects(data):
+    """{picture: the things drawn in it, as single words}, from both answers of the vision model."""
+    said, figures = load("vec/describe.json"), load("vec/figures.json")
+    out = {}
+    for k, answer in said.items():
+        names = [what for what, _ in listed(figures.get(k))] + ([described(answer)["subject"].lower()] if nameable(answer) else [])
+        words = {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us")) else w
+                 for n in names if not NO_DRAWING.search(n) for w in re.findall(r"[a-z]{3,}", PLAIN_SHAPE.sub(" ", n)) if w not in NOT_AN_OBJECT}
+        if words:
+            out[k] = words
+    return out
+
+
+def same_object(check, things):
+    """The same check, but only pairs whose logos show the same thing count. A lion is then measured against other lions'
+    likeness, not against every logo, so a differently drawn lion needs far less likeness to trip."""
+    def shown(clients, applications):
+        words = {w: i for i, w in enumerate(sorted(set().union(*things.values())))}
+        table = []
+        for marks in (clients, applications):
+            table.append(np.zeros((len(marks), len(words)), np.float32))
+            for j, m in enumerate(marks):
+                table[-1][j, [words[w] for w in things.get(m.image, ())]] = 1
+        return table[0] @ table[1].T > 0
+    f = lambda clients, applications: check(clients, applications)
+    f.only = shown
+    return f
 
 
 def spread(scores, k=200):
@@ -286,12 +354,16 @@ def everything(data, f, kinds):
     for ab in kinds:
         ours, theirs = data.neutral_clients[ab[0]], data.neutral[ab[1]]
 
-        def scored(clients, applications, raw=None):
-            raw = f(clients, applications) if raw is None else raw
-            return normal(raw, spread(f(clients, theirs)), spread(f(ours, applications).T))
+        only = getattr(f, "only", lambda clients, applications: True)  # pairs the check speaks about; applied last, so the levels see every mark
+
+        absolute = getattr(f, "absolute", False)  # the check's own score already means the same for every mark
+
+        def scored(clients, applications):
+            s = f(clients, applications) if absolute else normal(f(clients, applications), spread(f(clients, theirs)), spread(f(ours, applications).T))
+            return np.where(only(clients, applications), s, np.nan)
 
         neutral = np.where(data.same_name(ab), np.nan, f(ours, theirs))
-        out["cal"][ab] = normal(neutral, spread(neutral), spread(neutral.T))
+        out["cal"][ab] = np.where(only(ours, theirs), neutral if absolute else normal(neutral, spread(neutral), spread(neutral.T)), np.nan)
         pairs = [p for p in data.pairs if data.marks[p["client_id"]].kind + data.marks[p["application_id"]].kind == ab]
         if pairs:
             c, a = (list(dict.fromkeys(p[side] for p in pairs)) for side in ("client_id", "application_id"))
@@ -316,7 +388,7 @@ def cutoff(neutral, strictness):
 def cached(data, name, inputs, make):
     """Scores are saved under a hash of the marks, the weeks, the vectors and this code, so they cannot be reused for others."""
     here = Path(__file__).parent
-    code = [here / f for f in ("scores.py", "train.py")]
+    code = [here / f for f in ("scores.py", "train.py", "describe.py")]
     path = WORK / f"sc/{data.part}__{name}__{fingerprint(*data.files, *code, *inputs)}.pkl"
     if path.exists():
         return pickle.loads(path.read_bytes())

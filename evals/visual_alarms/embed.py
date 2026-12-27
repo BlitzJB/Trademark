@@ -1,9 +1,9 @@
 """Turn every look of every picture into a vector, and every typed name where the model reads text. Wants a GPU.
 
-    python -m evals.visual_alarms.embed MODEL [--plain | --figures]      writes WORK/vec/MODEL[_plain|_figures].npz and MODEL_text.npz
+    python -m evals.visual_alarms.embed MODEL [--plain | --figures | --windows]      writes WORK/vec/MODEL[_plain|_figures|_windows].npz and MODEL_text.npz
 
 Pictures and names that already have vectors are skipped. MODEL is one of the names below. --plain embeds the plain-style whole logo and its pieces instead;
---figures embeds every figure on its own (run `figures find` first).
+--figures embeds every figure on its own (run `figures find` first). --windows embeds overlapping squares of packs and other busy pictures.
 """
 import argparse
 import multiprocessing as mp
@@ -15,8 +15,9 @@ import numpy as np
 from PIL import Image
 
 from .common import WORK, load
-from .figures import figure_views
-from .views import PARTS, TURNED, plain_views, square, views
+from .describe import busy, lettering as word_boxes
+from .figures import figure_views, read
+from .views import PARTS, TURNED, plain_views, square, views, windows
 
 CLIP = {"peb": ("PE-Core-B-16", "meta", 224), "pel": ("PE-Core-L-14-336", "meta", 336),
         "so384": ("ViT-SO400M-16-SigLIP2-384", "webli", 384), "pebig": ("PE-Core-bigG-14-448", "meta", 448)}
@@ -45,7 +46,7 @@ def extend(path, new):
 def looks_of(job):
     key, boxes, looks, size, figures = job
     image = Image.open(WORK / f"store/img/{key}.png").convert("RGB")
-    found = figure_views(image, figures) if looks == "figures" else plain_views(image, boxes) if looks == "plain" else views(image, boxes, looks)
+    found = figure_views(image, figures) if looks == "figures" else windows(image) if looks == "windows" else plain_views(image, boxes) if looks == "plain" else views(image, boxes, looks)
     return [(key, name, square(v).resize((size, size), Image.BICUBIC)) for name, v in found.items()]
 
 
@@ -94,9 +95,10 @@ def main():
     ap.add_argument("model", choices=[*CLIP, *IMAGE_ONLY, *UNIVERSAL])
     ap.add_argument("--plain", action="store_true")
     ap.add_argument("--figures", action="store_true")
+    ap.add_argument("--windows", action="store_true")
     args = ap.parse_args()
-    lettering, keys = load("store/lettering.json"), sorted(load("store/index.json"))
-    kind = "plain" if args.plain else "figures" if args.figures else ""
+    lettering, keys = word_boxes(), sorted(load("store/index.json"))
+    kind = "plain" if args.plain else "figures" if args.figures else "windows" if args.windows else ""
     if kind:
         keys = [k for k in keys if not k.startswith("cmad")]
     elif args.model in IMAGE_ONLY or args.model in UNIVERSAL:  # drawn names and training pictures are not needed
@@ -105,7 +107,10 @@ def main():
         styles = (0, 1) if args.model in ("pel", "so384") else (0,)
         keys = [k for k in keys if len(styles) == 2 or not k.startswith("cmad")]
         keys += [f"rend{s}__{i}" for s in styles for i in range(len(load("store/drawn_names.json")))]
-    answers = load("vec/figures.json") if args.figures else {}
+    answers = load("vec/figures.json") if args.figures or args.windows else {}
+    if args.windows:
+        said = load("vec/describe.json")
+        keys = [k for k in keys if busy(said[k], read(answers[k]))]
     size = {**{k: v[2] for k, v in CLIP.items()}, **{k: v[1] for k, v in {**IMAGE_ONLY, **UNIVERSAL}.items()}}[args.model]
     jobs = [(k, lettering.get(k, [[]])[0], kind or wanted(args.model, k), size, answers.get(k)) for k in keys]
 

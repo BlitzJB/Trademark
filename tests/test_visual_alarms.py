@@ -6,9 +6,10 @@ from PIL import Image, ImageDraw
 
 from evals.visual_alarms.alarms import unjudged
 from evals.visual_alarms.common import fingerprint
+from evals.visual_alarms.details import points, shared
 from evals.visual_alarms.figures import figure_views, read
-from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, spread
-from evals.visual_alarms.views import pieces, plain, plain_views, square, views
+from evals.visual_alarms.scores import Data, Mark, best, cutoff, normal, same_object, spread
+from evals.visual_alarms.views import pieces, plain, plain_views, square, views, windows
 
 
 def logo(ink="black", paper="white"):
@@ -112,3 +113,32 @@ def test_a_pair_no_check_could_score_is_reported_with_a_reason():
     data.pairs = [{"pair_id": p, "client_id": c, "application_id": a} for p, c, a in (("scored", "a", "b"), ("not", "b", "a"), ("typed", "t", "t"))]
     found = unjudged(data, {("scored", "idea"): -1.0}, {"idea": {"some check": ["II"]}})
     assert [(p, alarm) for p, alarm, _ in found] == [("not", "idea")] and found[0][2]
+
+
+def test_a_device_is_found_on_a_busy_pack_by_its_details_and_not_without_it():
+    rng = np.random.default_rng(0)
+
+    def noise(size, shapes):
+        image = Image.new("RGB", size, "white")
+        for _ in range(shapes):
+            x, y = (int(rng.integers(0, s)) for s in size)
+            ImageDraw.Draw(image).polygon([(x + int(a), y + int(b)) for a, b in rng.integers(-30, 30, (4, 2))], fill=tuple(int(v) for v in rng.integers(0, 255, 3)))
+        return image
+    device, pack = noise((200, 200), 40), noise((500, 400), 200)
+    with_device = pack.copy()
+    with_device.paste(device.resize((120, 120)), (300, 90))
+    assert shared(points(device, 400), points(with_device, 2500)) > 10
+    assert shared(points(device, 400), points(pack, 2500)) < 5
+
+
+def test_windows_cover_a_pack_and_skip_blank_parts():
+    image = Image.new("RGB", (400, 400), "white")
+    ImageDraw.Draw(image).rectangle([300, 300, 390, 390], fill="red")
+    found = windows(image)
+    assert 0 < len(found) < 20 and all(v.width == v.height for v in found.values())
+
+
+def test_same_object_only_speaks_about_logos_that_show_the_same_thing():
+    marks = [Mark(k, k, None) for k in "abc"]
+    f = same_object(lambda c, a: np.zeros((len(c), len(a))), {"a": {"lion"}, "b": {"lion", "crown"}})
+    assert f.only(marks, marks).tolist() == [[True, True, False], [True, True, False], [False, False, False]]
