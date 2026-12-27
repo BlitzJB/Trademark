@@ -12,34 +12,48 @@ results folder, which takes the place of the old alarm's rows.
 
 ## Results
 
-Open corpus and journal 2292, 100 famous brands, after `flag_filter.py`. Two sets of glosses were written independently for the
-test names; 523 of 854 are word for word the same.
+Open corpus and journal 2292, 100 famous brands, after `flag_filter.py`, with the alarms as published on 27 December. Two sets of glosses
+were written independently for the test names; 523 of 854 are word for word the same.
 
-| | Today | Glosses, set 1 | Set 2 | No glosses at all |
+| | Today | Dictionary alone (`--no-glosses`) | With glosses, set 1 | Set 2 |
 |---|---|---|---|---|
-| Flags a week, 100 clients | 3,196 | 3,058 | 3,054 | 3,213 |
-| Flags with a translation alarm | 293 | 135 | 130 | 332 |
-| Flags resting on it alone | 196 | 55 | 51 | 208 |
+| Flags a week, 100 clients | 3,240 | 3,077 | 3,103 | 3,099 |
+| Flags with a translation alarm | 293 | 96 | 135 | 130 |
+| Flags resting on it alone | 195 | 29 | 55 | 51 |
 | Real conflicts caught, first records | 726 of 741 | 726 | 726 | 726 |
 | Real conflicts caught, corrected records | 733 of 741 | 733 | 733 | 733 |
 | Constructed conflicts caught | 381 of 381 | 381 | 381 | 381 |
 
-With the visual alarms published later the same day, a separate rerun gave 3,240 flags before, and 3,103 and 3,099 after, at the same recall.
+The whole load falls by 4 to 5%, because most flags come from other alarms.
 
-The whole load falls by only 4%, because most flags come from other alarms.
+Translation pairs from outside the corpus, by the translation alarms alone, same goods:
 
-Translation pairs that were not used to choose anything, all alarms together: 65 of 83 caught, against 58 today. This was measured
-once, at a same-goods cut-off of 0.55. It is now 0.50, chosen on the open cases so that either set of glosses keeps all 726. Looser
-can only catch more.
+| | Today | Dictionary alone | With glosses |
+|---|---|---|---|
+| Real disputes | 52 of 64 | 49 | 60 |
+| Indian word pairs | 55 of 82 | 53 | 58 |
+| Pairs built after the settings were fixed (9 real, 74 Indian) | 58 of 83 | 58 | 65 |
+
+**The noise falls because of the stricter dictionary; the glosses catch translations it misses.** The dictionary alone catches slightly fewer real
+disputes than today, so it is a step on the way, not a full replacement. Totals of the first two rows were seen while the alarm was
+built. The third was scored first at a same-goods cut-off of 0.55 (65 with glosses) and again at today's 0.50.
+
+**The same-goods cut-off, 0.50,** was chosen on the open cases. REISOLAR / KING SUN (0.547) and VOE VIAGENS / FLY VISTOS (about 0.53) need it when
+glosses are poor or missing. Against 0.55 it adds 48 flags a week for the 100 clients, before the filter.
 
 ## Missing glosses
 
 A name the model skipped is not a name without meaning. If any name on either side has no gloss, today's alarm still counts for that pair,
-beside the new one. "-" is an answer: the name says nothing. A run stops if today's results or the glosses are not where they should be.
+beside the new one, so today's alarm must keep running. "-" is an answer: the name says nothing. If the model fails for a whole week, the
+result is today's load and a little more (3,213 flags against 3,196, on the day's earlier results).
 
-This means today's alarm must keep running. It also means that the results above include the old alarm where corpus names had no gloss
-(2,956 of 10,605 names, mostly pairs that test spelling or sound). Without that help the new alarms still keep all 726 and 381, and lose one
-harmless near miss.
+The model has to repeat each name. An answer under the wrong name is thrown away, and that name counts as missing. ELEPHANT / HAATHI goes along in
+every list, and a run stops if either alarm misses it.
+
+The results above include today's alarm where corpus names had no gloss (2,956 of 10,605 names, mostly pairs that test spelling or sound).
+Without that help the new alarms still keep all 726 and 381, and lose one harmless near miss.
+
+`--no-glosses` is for running without a language model on purpose. It does not bring today's alarm back.
 
 ## Running it
 
@@ -47,9 +61,9 @@ Install first: `wordfreq`, `nltk` with WordNet, and what `filing_alarms.py` need
 is skipped, not failed. Run it after `filing_alarms` and `same_goods`, and before `flag_filter`.
 
     python -m evals.translations --dictionary foreign-words.tsv --today RESULTS --models DIR --corpus DIR --week SUITE --classes FILE...
-        --clients FILE... --readings FILE... --list-missing NAMES.txt
-    # give the model alarm_data/gloss_prompt.txt and NAMES.txt; its answers go to ANSWERS.txt
-    python -m evals.translations (the same) --glosses NAMES.txt=ANSWERS.txt --out OUT
+        --clients FILE... --readings FILE... --list-missing DIR
+    # give the model alarm_data/gloss_prompt.txt and DIR/journal-names.txt; its answers go to ANSWERS.txt
+    python -m evals.translations (the same) --glosses DIR/journal-names.txt=ANSWERS.txt CLIENT_GLOSSES.tsv --out OUT
 
 Then leave `meaning: dictionary` and `same goods, meaning: dictionary` out of RESULTS and put OUT beside it. `flag_filter.py` counts the two
 translation alarms as one kind of evidence.
@@ -59,7 +73,11 @@ translation alarms as one kind of evidence.
 - About 8,300 names a journal need a gloss, once each. Estimate: well under $1 a journal with Claude Haiku 5.5 at $0.10 per million tokens
   in and $0.50 out (December 2026), before the 50% batch discount. Not measured on the API: the test glosses came from a Claude subscription.
   Nothing here calls the model; that step is still by hand.
-- It is a new outside dependency, and every applied-for name is sent to it. The names are already public.
+- It is a new outside dependency, and every applied-for name is sent to it. Those names are already public. A list of client names is not: it
+  shows who the clients are. `--list-missing` puts them in a file of their own, `client-names.txt`. Don't send it to an outside provider;
+  write those glosses at intake, as lines of name TAB gloss.
+- Known losses against today: PATTHAR / KAL on the same goods; TREE / MARA and LAMP LIGHT / DEEPAK JYOT on unrelated goods.
+- The version of the instructions that asks the model to repeat each name has not been run. The test glosses came without the name.
 - No speaker of the Indian languages has checked the glosses.
 - Names of famous brands cause many of the flags that remain: TATA means "goodbye", and nobody reads it so. Recording at intake
   what a client's name means to its buyers would fix this.

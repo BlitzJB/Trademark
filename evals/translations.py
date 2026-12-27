@@ -6,15 +6,19 @@
 
     python -m evals.translations --dictionary foreign-words.tsv --glosses FILE... --today RESULTS --models DIR --corpus DIR
         --week SUITE_DIR --out OUT --classes FILE... [--readings FILE...] [--clients FILE...] [--part open]
-    python -m evals.translations ... --list-missing NAMES.txt      writes the names that have no gloss yet, and stops
+    python -m evals.translations ... --list-missing DIR            writes the names that have no gloss yet, and stops
+    python -m evals.translations ... --no-glosses                  the dictionary alarm alone: no language model, and not today's alarm
 
 OUT gets pairs.csv and week.csv in the format of the corpus's score.py. They replace the rows of "meaning: dictionary" and
 "same goods, meaning: dictionary" in RESULTS, the folder written by evals.filing_alarms and evals.same_goods (today's alarm).
 
 Glosses: lines of name TAB gloss, where a gloss is "blue lotus|water lily" and "-" means the name says nothing. To make them, give the
-model alarm_data/gloss_prompt.txt and the file of --list-missing, then pass --glosses NAMES.txt=ANSWERS.txt. Missing glosses must
-never hide a conflict: where any name of a client or an application has none, today's dictionary alarm still counts for that pair,
-beside the new one.
+model alarm_data/gloss_prompt.txt and DIR/journal-names.txt, then pass --glosses DIR/journal-names.txt=ANSWERS.txt. An answer that does
+not repeat its name is thrown away. DIR/client-names.txt holds the names that only the clients have: they show who the clients are, so
+don't send them to an outside provider. Write those glosses at intake.
+
+Missing glosses must never hide a conflict: where any name of a client or an application has none, today's dictionary alarm still counts
+for that pair, beside the new one.
 
 Cut-offs are fixed. Unlike evals.run_alarms, no client gets a lower one for having no close names in past journals: that rule
 made a client's twelve least bad translations trip every week.
@@ -40,6 +44,7 @@ from .same_goods import alike
 DICTIONARY, GLOSS, SAME_GOODS = "meaning: dictionary", "meaning: gloss", "same goods, "
 ANYWHERE, ON_SAME_GOODS, GLOSS_CUT = 0.67, 0.50, 0.45
 MODEL = "embeddinggemma-2"
+PLANTED = "ELEPHANT", "HAATHI"             # a known translation that both alarms must catch in every run
 
 CODES = {"Portuguese": "pt", "Spanish": "es", "Italian": "it", "Catalan": "ca", "Dutch": "nl", "French": "fr", "German": "de"}
 SKIPPED = FILLER - {"new", "house"}         # NOVO TEMPO is NEW TIME
@@ -344,19 +349,37 @@ class Glosses:
 
 
 def read_glosses(paths):
-    """{name: gloss}. NAMES=ANSWERS joins the numbered lines of --list-missing to the model's; a line it skipped stays missing."""
+    """{name: gloss}. NAMES=ANSWERS checks the model's lines (number, name, gloss) against the list it was given.
+
+    An answer under another name's number stays out, so its name counts as missing: a model that skips a line and goes on counting
+    would otherwise give every later name its neighbour's meaning."""
     def lines(path):
         with open(path, encoding="utf-8") as f:
-            return dict(line.rstrip("\n").split("\t", 1) for line in f if "\t" in line)
+            return [line.rstrip("\n").split("\t") for line in f if "\t" in line]
 
     out = {}
     for path in map(str, paths):
-        if "=" in path:
-            names, answers = map(lines, path.split("=", 1))
-            out.update((name, answers[n]) for n, name in names.items() if n in answers)
-        else:
-            out.update(lines(path))
+        if "=" not in path:
+            out.update((row[0], row[1]) for row in lines(path))
+            continue
+        asked, answers = map(lines, path.split("=", 1))
+        names, wrong = dict(row[:2] for row in asked), 0
+        for number, *answer in answers:
+            if len(answer) == 2 and number in names and " ".join(answer[0].split()) == names[number]:
+                out[names[number]] = answer[1]
+            else:
+                wrong += 1
+        print(f"{path}: {len(names)} names asked, {wrong} answers thrown away for a wrong name or shape", flush=True)
     return out
+
+
+def write_missing(folder, missing, public):
+    """Two numbered lists. The planted pair goes along, so that a model that answers nonsense is caught."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for file, names in (("journal-names.txt", {n for n in missing if n in public} | set(PLANTED)),
+                        ("client-names.txt", {n for n in missing if n not in public} - set(PLANTED))):
+        listed = sorted({" ".join(n.split()) for n in names})
+        (folder / file).write_text("".join(f"{i}\t{name}\n" for i, name in enumerate(listed)), encoding="utf-8")
 
 
 COLUMNS = ["client_name", "client_from", "application_name", "application_from", "shared"]
@@ -432,11 +455,22 @@ def settle(judge, ours, theirs, same, todays):
     return {alarm: found.get(alarm) or old[alarm] for alarm in ALARMS if alarm in found or alarm in old}
 
 
+def check_planted(judge, glosses):
+    """Stops the run when the known translation is missed: an empty word list or a bad gloss file must not look like a quiet week."""
+    found = judge.best([PLANTED[0]], [PLANTED[1]], True)
+    for alarm in [SAME_GOODS + DICTIONARY] + ([SAME_GOODS + GLOSS] if glosses else []):
+        if found.get(alarm, (0,))[0] < 1:
+            raise SystemExit(f"{alarm} missed the conflict planted for it: {' / '.join(PLANTED)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("--dictionary", "--models", "--corpus", "--week", "--out", "--today"):
-        parser.add_argument(name, type=Path, required=name != "--out")
+    for name in ("--dictionary", "--models", "--corpus", "--week"):
+        parser.add_argument(name, type=Path, required=True)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--today", type=Path, help="results of today's alarm, for names without a gloss")
     parser.add_argument("--glosses", nargs="*", default=[], help="files of name TAB gloss, or NAMES=ANSWERS")
+    parser.add_argument("--no-glosses", action="store_true", help="the dictionary alarm alone, with no fallback to today's")
     parser.add_argument("--list-missing", type=Path)
     parser.add_argument("--part", choices=["open", "heldout"], default="open")
     parser.add_argument("--readings", type=Path, nargs="*", default=[])
@@ -444,6 +478,12 @@ def main():
     parser.add_argument("--clients", type=Path, nargs="*", help="client marks to judge the week for; the corpus's own if left out")
     parser.add_argument("--embedder", default="google/embeddinggemma-2")
     args = parser.parse_args()
+    if args.no_glosses and (args.glosses or args.list_missing):
+        parser.error("--no-glosses goes with neither --glosses nor --list-missing")
+    if not args.out and not args.list_missing:
+        parser.error("--out is needed")
+    if args.out and not args.no_glosses and not args.today:
+        parser.error("--today is needed, unless --no-glosses")
 
     readings = load_readings(args.readings)
     given = {str(m["id"]): m["classes"] for path in args.classes for m in read(path)}
@@ -461,30 +501,28 @@ def main():
 
     glosses = Glosses(read_glosses(args.glosses), [names for _, names, _ in week])
     every = {n for _, names, _ in week + clients for n in names} | {n for two in sides.values() for names in two for n in names}
-    missing = sorted(n for n in every if n not in glosses)
-    print(f"{len(missing)} of {len(every)} names have no gloss; today's dictionary still counts for them", flush=True)
-    if args.list_missing:
-        args.list_missing.write_text("".join(f"{i}\t{' '.join(n.split())}\n" for i, n in enumerate(missing)), encoding="utf-8")
-        return
-    if not args.out:
-        parser.error("--out is needed")
+    if args.no_glosses:
+        glosses = Glosses(dict.fromkeys(every, "-"), [names for _, names, _ in week])
+    else:
+        missing = {n for n in every if n not in glosses}
+        print(f"{len(missing)} of {len(every)} names have no gloss; today's dictionary still counts for them", flush=True)
+        if args.list_missing:
+            return write_missing(args.list_missing, missing, {n for _, names, _ in week for n in names})
 
     import json
     past = json.loads((args.models / "journal-names.json").read_text(encoding="utf-8"))
     embed_missing(sorted(every | set(past)), args.models, args.embedder)
     judge = Pairs(Translated(Readings(args.dictionary), past), Closeness(args.models / "vectors", past), glosses)
-    # One known translation for each alarm: an empty word list must not look like a quiet week.
-    judge.prepare([n for _, names, _ in week for n in names] + [n for _, names in sides.values() for n in names] + ["HAATHI"])
-    planted = judge.best(["ELEPHANT"], ["HAATHI"], True)
-    if planted.get(SAME_GOODS + DICTIONARY, (0,))[0] < 1:
-        raise SystemExit("the dictionary missed the conflict planted for it: ELEPHANT / HAATHI")
-    if args.glosses and not any(n in glosses for n in every):
-        raise SystemExit("no name has a gloss: is this the right gloss file?")
+    alarms = ALARMS[:2] if args.no_glosses else ALARMS
+    judge.prepare([n for _, names, _ in week for n in names] + [n for _, names in sides.values() for n in names] + [PLANTED[1]])
+    check_planted(judge, glosses if args.glosses else None)
 
-    today_pairs = todays_trips(args.today, "pairs.csv", lambda r: r["pair_id"])
-    today_week = todays_trips(args.today, "week.csv", lambda r: (r["client_id"], r["application_id"]))
-    if not today_pairs or not today_week:
-        raise SystemExit(f"{args.today} has no trips of today's dictionary alarm, so a missing gloss would hide conflicts")
+    today_pairs, today_week = {}, {}
+    if not args.no_glosses:
+        today_pairs = todays_trips(args.today, "pairs.csv", lambda r: r["pair_id"])
+        today_week = todays_trips(args.today, "week.csv", lambda r: (r["client_id"], r["application_id"]))
+        if not today_pairs or not today_week:
+            raise SystemExit(f"{args.today} has no trips of today's dictionary alarm, so a missing gloss would hide conflicts")
     args.out.mkdir(parents=True, exist_ok=True)
     with open(args.out / "pairs.csv", "w", encoding="utf-8", newline="") as f:
         out = csv.writer(f)
@@ -492,8 +530,8 @@ def main():
         for p in pairs:
             ours, theirs = sides[p["pair_id"]]
             same = alike(*(classes(marks[str(p[side])]) for side in ("client_id", "application_id")))
-            tripped, scores = settle(judge, ours, theirs, same, today_pairs[p["pair_id"]]), judge.best(ours, theirs, same)
-            for alarm in ALARMS:
+            tripped, scores = settle(judge, ours, theirs, same, today_pairs.get(p["pair_id"], ())), judge.best(ours, theirs, same)
+            for alarm in alarms:
                 if not ours or not theirs:
                     row = ["na", "", "no name on the " + ("application" if ours else "client") + " side", *[""] * 5]
                 elif alarm in tripped:

@@ -12,7 +12,7 @@ except LookupError:
     pytest.skip("needs the WordNet data", allow_module_level=True)
 
 from evals.translations import (ALARMS, DICTIONARY, GLOSS, LEAST, SAME_GOODS, Glosses, Pairs, Readings, Translated, read_glosses, row_of,
-                                settle, todays_trips, with_closeness)
+                                check_planted, settle, todays_trips, with_closeness, write_missing)
 
 WORDS = """Hindi\thāthī\telephant
 Hindi\tprabhāt\tmorning|dawn
@@ -79,10 +79,31 @@ def test_no_meaning_is_an_answer_and_no_line_is_not():
     assert "EMPTY" not in glosses and "OTHER" not in glosses
 
 
-def test_answers_are_joined_by_number_and_a_skipped_line_stays_missing(tmp_path):
-    (tmp_path / "names").write_text("0\tCORUJA\n1\tHAATHI\n", encoding="utf-8")
-    (tmp_path / "answers").write_text("0\towl\n", encoding="utf-8")
+def test_an_answer_for_another_name_is_thrown_away(tmp_path):
+    """The model skipped HAATHI and went on counting."""
+    (tmp_path / "names").write_text("0\tCORUJA\n1\tHAATHI\n2\tSUN\n3\tMOON\n", encoding="utf-8")
+    (tmp_path / "answers").write_text("0\tCORUJA\towl\n1\tSUN\tsun\n2\tMOON\tmoon\n3\tmoon\n", encoding="utf-8")
     assert read_glosses([f"{tmp_path / 'names'}={tmp_path / 'answers'}"]) == {"CORUJA": "owl"}
+
+
+def test_client_names_are_listed_apart_from_journal_names(tmp_path):
+    write_missing(tmp_path, {"OUR CLIENT", "NEW  MARK"}, {"NEW  MARK", "OTHER"})
+    assert (tmp_path / "client-names.txt").read_text() == "0\tOUR CLIENT\n"
+    assert (tmp_path / "journal-names.txt").read_text() == "0\tELEPHANT\n1\tHAATHI\n2\tNEW MARK\n"
+
+
+def test_a_run_stops_when_the_planted_pair_is_missed(translated):
+    good = {"ELEPHANT": "elephant", "HAATHI": "elephant"}
+    for texts, stops in ((good, False), ({"ELEPHANT": "-", "HAATHI": "elephant"}, True), ({}, True)):
+        glosses = Glosses(texts, [[n] for n in PAST])
+        pairs = Pairs(translated, CLOSE, glosses)
+        pairs.prepare(["HAATHI"])
+        check_planted(pairs, None)
+        if stops:
+            with pytest.raises(SystemExit, match="gloss missed"):
+                check_planted(pairs, glosses)
+        else:
+            check_planted(pairs, glosses)
 
 
 def test_todays_trips_reads_both_alarms_and_nothing_else(tmp_path):
