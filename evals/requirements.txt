@@ -18,3 +18,5 @@ numba
 panphon
 espeakng-loader
 sentence-transformers
+pypinyin
+opencv-python-headless

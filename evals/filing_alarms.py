@@ -1,0 +1,300 @@
+"""Name alarms added after reading the filings behind the conflicts no alarm caught (evals/FILINGS.md).
+
+Each one follows a reason given in a decision:
+  meaning: dictionary      "translates into English as SUNRISE" (SONOP), CORCEL / STEED, FRUIT SALT / FALAXAR
+  meaning: same pattern    "words denoting a color followed by a term for a bovine" (RED BULL / PINKCOW)
+  short code: joined       a client's initials run together with another word (MG SPORTS / BOTINASMG)
+  sound: Chinese           a Chinese name against its spelling in Latin letters (欧司朗 / AOSILANG)
+
+    python -m evals.filing_alarms --dictionary foreign-words.tsv <the arguments of evals.run_alarms>
+"""
+import re
+import sys
+from collections import Counter
+from functools import lru_cache
+
+import numpy as np
+
+from .alarms import indian_sound
+from .build_dictionary import plain
+from .matchers import compact, normalise
+from .name_matchers import NameMatcher
+
+INDIAN = {"Hindi", "Marathi", "Gujarati", "Bengali", "Punjabi", "Tamil", "Telugu", "Kannada", "Malayalam", "Sanskrit", "Urdu"}
+# Words that say what is sold or how it is owned, in the languages the journal uses.
+FILLER = set("""the and of for by in on to de da do das dos e o a la le el los las del di y com inc ltd llc co pvt private limited company
+group shop store industries enterprises products brand india indian new""".split())
+
+
+@lru_cache(maxsize=None)
+def english(word):
+    """{idea: strength} of an English word: itself, its synonyms, what it is the adjective of, and the parts of a compound."""
+    from nltk.corpus import wordnet
+    base = wordnet.morphy(word) or word
+    senses = wordnet.synsets(base)
+    if not senses:
+        return {}
+    out = {base: 1.0}
+    for sense in senses[:3]:
+        for lemma in sense.lemmas():
+            for name in [lemma.name()] + [p.name() for p in lemma.pertainyms()]:
+                if name.isalpha():
+                    out.setdefault(name.lower(), 0.8)
+    for idea in list(out):
+        for i in range(3, len(idea) - 2):                              # SUNRISE is SUN + RISE
+            if len(idea) > 5 and wordnet.synsets(idea[:i]) and wordnet.synsets(idea[i:]) and wordnet.morphy(idea[:i]) == idea[:i]:
+                out.setdefault(idea[:i], 0.9 * out[idea])
+    return out
+
+
+def bare(key):
+    """Without N and M before a consonant: a nasal vowel is written with them in Latin letters (CHAND) and without in dictionaries (cad)."""
+    return re.sub(r"[nm](?=[^aeiou])", "", key)
+
+
+class Dictionary:
+    def __init__(self, path):
+        self.latin, self.said = {}, {}
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                language, word, meanings = line.rstrip("\n").split("\t")
+                # Scholars write the sound CH as C.
+                table, key = (self.said, indian_sound(re.sub("c(?!h)", "ch", word))) if language in INDIAN else (self.latin, word)
+                table.setdefault(key, {}).setdefault("Indian" if language in INDIAN else language, []).extend(meanings.split("|"))
+        self.bare = {}
+        for key, found in self.said.items():
+            self.bare.setdefault(bare(key), []).append(found)
+
+    def entries(self, word):
+        """{language: meanings} for a word as written, or as an Indian word is said."""
+        if not word.isascii():
+            from indic_matching.sounds import fine_keys, script_of
+            keys = list(fine_keys(word)) if script_of(word) != "latn" else []
+        else:
+            keys = [indian_sound(word)] if len(word) > 3 else []
+        out = dict(self.latin.get(word, {}))
+        for key in keys:
+            out.update(self.said.get(key, {}))
+        if not english(word):
+            found = [m for key in keys for table in self.bare.get(bare(key), []) for ms in table.values() for m in ms]
+            if found:
+                out["Indian"] = out.get("Indian", []) + found
+        return out
+
+    @lru_cache(maxsize=None)
+    def ideas(self, word):
+        """[(ideas in English, ideas by translation)], one item for each word a run-together name is made of."""
+        found = self._one(word)
+        if found[0] or found[1] or len(word) < 6:
+            return [found] if found[0] or found[1] else []
+        best = []
+        for i in range(3, len(word) - 2):
+            left, right = word[:i], word[i:]
+            shared = set(self.entries(left)) & set(self.entries(right))
+            if shared or english(left) and english(right):
+                best.append((min(i, len(word) - i), [self._one(left), self._one(right)]))
+        whole = indian_sound(word)
+        for i in range(3, len(whole) - 2):                               # FALAXAR is PHAL + KSHAR: a joining A is dropped
+            left = whole[:i] if whole[:i] in self.said else whole[:i].rstrip("a")
+            if len(left) > 2 and left in self.said and whole[i:] in self.said:
+                best.append((min(i, len(whole) - i) - 0.5, [({}, self._ideas(self.said[left])), ({}, self._ideas(self.said[whole[i:]]))]))
+        return max(best, key=lambda b: b[0])[1] if best else []
+
+    def _one(self, word):
+        return english(word), self._ideas(self.entries(word))
+
+    @staticmethod
+    def _ideas(entries):
+        out = {}
+        for meanings in entries.values():
+            for meaning in meanings:
+                for idea, strength in (english(meaning) or {meaning: 1.0}).items():
+                    out[idea] = max(out.get(idea, 0), strength)
+        return out
+
+
+class Translated(NameMatcher):
+    """How much of both names is the same idea, said in different languages. English against English is left to other alarms."""
+
+    def __init__(self, name, dictionary):
+        super().__init__(name)
+        self.dictionary = dictionary
+
+    @lru_cache(maxsize=None)
+    def _words(self, name):
+        words = [w for w in normalise(name).split() if w not in FILLER and len(w) > 2] or normalise(name).split()
+        return [idea for w in words for idea in (self.dictionary.ideas(plain(w)) or [({}, {})])]
+
+    def fit(self, names):
+        self.right = [self._words(n) for n in names]
+        self.having, seen = {}, Counter()
+        for i, words in enumerate(self.right):
+            for w, (same, foreign) in enumerate(words):
+                for kind, ideas in enumerate((same, foreign)):
+                    for idea, strength in ideas.items():
+                        self.having.setdefault((idea, kind), []).append((i, w, strength))
+            seen.update({idea for same, foreign in words for idea in (*same, *foreign)})
+        self.rarity = {idea: np.log(len(names) / k) / np.log(len(names)) for idea, k in seen.items()}
+
+    def compare(self, names):
+        out = np.zeros((len(names), len(self.right)), dtype=np.float32)
+        for row, name in zip(out, names):
+            mine, hits = self._words(name), {}
+            for c, (same, foreign) in enumerate(mine):
+                for kind, ideas in enumerate((same, foreign)):
+                    for idea, strength in ideas.items():
+                        for other in ((1,) if kind == 0 else (0, 1)):
+                            for i, a, theirs in self.having.get((idea, other), ()):
+                                score = strength * theirs * (0.4 + 0.6 * self.rarity[idea]) * (1 if kind != other else 0.8)
+                                pairs = hits.setdefault(i, {})
+                                pairs[c, a] = max(pairs.get((c, a), 0), score)
+            for i, pairs in hits.items():
+                used_c, used_a, total, top = set(), set(), 0, 0
+                for (c, a), score in sorted(pairs.items(), key=lambda p: -p[1]):
+                    if c not in used_c and a not in used_a:
+                        used_c.add(c), used_a.add(a)
+                        total, top = total + score, max(top, score)
+                covered = 2 * total / (len(mine) + len(self.right[i]))
+                row[i] = 0.35 * top + 0.65 * covered
+        return out
+
+
+# -- the same pattern of ideas --------------------------------------------------------------------------
+
+@lru_cache(maxsize=None)
+def kinds(word):
+    """What a word is a kind of, one step up, for its first senses: BULL and COW are cattle, RED and PINK are colours."""
+    from nltk.corpus import wordnet
+    base = wordnet.morphy(word)
+    return {h for s in wordnet.synsets(base, "n")[:2] for h in s.hypernyms() if h.min_depth() > 4} if base else set()
+
+
+class SamePattern(NameMatcher):
+    """Two or more words, each of the same kind as its opposite number, and in the same order."""
+
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def _words(name):
+        words = [w for w in normalise(name).split() if w not in FILLER]
+        if len(words) == 1 and not kinds(words[0]):                       # PINKCOW
+            w = words[0]
+            cuts = [i for i in range(3, len(w) - 2) if kinds(w[:i]) and kinds(w[i:])]
+            words = [w[:cuts[0]], w[cuts[0]:]] if cuts else words
+        return words
+
+    def fit(self, names):
+        self.total, self.having = len(names), {}
+        self.right = [self._words(n) for n in names]
+        for i, words in enumerate(self.right):
+            for w, word in enumerate(words):
+                for kind in kinds(word):
+                    self.having.setdefault((len(words), w, kind), []).append(i)
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            words = self._words(name)
+            if not 2 <= len(words) <= 4:
+                continue
+            strength = np.ones(self.total, dtype=np.float32)
+            changed = np.zeros(self.total, dtype=np.int8)
+            for w, word in enumerate(words):
+                here = np.zeros(self.total, dtype=np.float32)
+                for kind in kinds(word):
+                    found = self.having.get((len(words), w, kind))
+                    if found:
+                        here[found] = np.maximum(here[found], 0.4 + 0.6 * np.log(self.total / len(set(found))) / np.log(self.total))
+                strength *= here
+            for i in np.flatnonzero(strength):
+                changed[i] = sum(a != b for a, b in zip(words, self.right[i]))
+            row[:] = np.where(changed > 0, strength ** (1 / len(words)), 0)
+        return out
+
+
+# -- a short code joined to another word -----------------------------------------------------------------
+
+class JoinedCode(NameMatcher):
+    """A client's code of two or three letters at the start or end of a longer word whose rest is a word (BOTINAS + MG)."""
+
+    def __init__(self, name, dictionary):
+        super().__init__(name)
+        self.dictionary = dictionary
+
+    def _is_word(self, rest):
+        return len(rest) > 3 and bool(self.dictionary.latin.get(rest) or english(rest) or rest in self.dictionary.said)
+
+    def fit(self, names):
+        self.total, self.having = len(names), {}
+        for i, name in enumerate(names):
+            for word in normalise(name).split():
+                for n in (2, 3):
+                    for code, rest in ((word[:n], word[n:]), (word[-n:], word[:-n])):
+                        if len(word) < 12 + n and self._is_word(rest) and not self._is_word(word):
+                            self.having.setdefault(code, {})[i] = 1.0
+                        elif n == 3 and len(rest) in (2, 3) and word.startswith(code) and not self._is_word(word):
+                            self.having.setdefault(code, {}).setdefault(i, 0.8)                      # OCB + ERG
+
+    def compare(self, names):
+        out = np.zeros((len(names), self.total), dtype=np.float32)
+        for row, name in zip(out, names):
+            for code in {w for w in normalise(name).split() if w not in FILLER and (len(w) == 2 or len(w) == 3 and not english(w))}:
+                found = self.having.get(code, {})
+                rare = np.log(self.total / max(1, len(found))) / np.log(self.total)
+                for i, strength in found.items():
+                    row[i] = max(row[i], strength * (0.5 + 0.5 * rare))
+        return out
+
+
+# -- Chinese names in Latin letters ------------------------------------------------------------------------
+
+CHINESE = re.compile("[\u3400-\u9fff]")
+
+
+class Pinyin(NameMatcher):
+    """One side in Chinese characters, read aloud in Mandarin, against the other side's Latin letters."""
+
+    @staticmethod
+    @lru_cache(maxsize=None)
+    def _said(name):
+        from pypinyin import lazy_pinyin
+        return "".join(lazy_pinyin("".join(CHINESE.findall(name)))) if CHINESE.search(name) else ""
+
+    def fit(self, names):
+        self.right = [(self._said(n), compact(n)) for n in names]
+
+    def compare(self, names):
+        from rapidfuzz import fuzz
+        from rapidfuzz.process import cdist
+        out = np.zeros((len(names), len(self.right)), dtype=np.float32)
+        chinese = [j for j, (said, _) in enumerate(self.right) if said]
+        latin = [j for j, (said, _) in enumerate(self.right) if not said]
+        for row, name in zip(out, names):
+            said = self._said(name)
+            if said:
+                row[latin] = cdist([said], [self.right[j][1] for j in latin], scorer=fuzz.ratio, dtype=np.float32)[0]
+            elif chinese:
+                row[chinese] = cdist([compact(name)], [self.right[j][0] for j in chinese], scorer=fuzz.ratio, dtype=np.float32)[0]
+        return out / 100
+
+
+def filing_alarms(dictionary):
+    return [Translated("meaning: dictionary", dictionary), SamePattern("meaning: same pattern"),
+            JoinedCode("short code: joined", dictionary), Pinyin("sound: Chinese")]
+
+
+FLOOR = {"meaning: dictionary": 0.3, "meaning: same pattern": 0.5, "short code: joined": 0.6, "sound: Chinese": 0.8}
+
+
+def main():
+    from . import run_alarms
+    at = sys.argv.index("--dictionary")
+    path = sys.argv[at + 1]
+    del sys.argv[at:at + 2]
+    run_alarms.all_alarms = lambda models: filing_alarms(Dictionary(path))
+    run_alarms.embed_missing = lambda *a: None
+    run_alarms.FLOOR = {**run_alarms.FLOOR, **FLOOR}
+    run_alarms.main()
+
+
+if __name__ == "__main__":
+    main()
