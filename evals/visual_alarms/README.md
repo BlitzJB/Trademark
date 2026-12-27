@@ -164,7 +164,7 @@ across all threads, one of them GLOBE against its Tamil spelling.
 
     pip install -r evals/visual_alarms/requirements.txt
     export VISUAL_WORK=work FAILURE_CORPUS=.../failure-corpus EVAL_SUITES=.../suites
-    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # about 15 minutes the first time, for the detail matching
+    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # 10 minutes and 4 GB the first time
     python -m evals.visual_alarms.curve  OTHER_THREADS_RESULTS...
     python -m evals.visual_alarms.control
     python -m evals.visual_alarms.crossval OTHER_THREADS_RESULTS...      # about 15 minutes the first time

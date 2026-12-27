@@ -42,6 +42,7 @@ class Checks:
     def vectors_for(self, model, extra="", kind=""):
         name = (model, extra, kind)
         if name not in self.vectors:
+            self.vectors = {k: v for k, v in self.vectors.items() if k[0] == model}  # one model at a time, or 16 GB is not enough
             project = layer(extra, model, self.vectors_for(model), self.data) if extra else None
             self.vectors[name] = Vectors(model, self.data, project, kind)
         return self.vectors[name]
