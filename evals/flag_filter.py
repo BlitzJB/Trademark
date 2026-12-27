@@ -37,8 +37,8 @@ SAME_GOODS = "same goods, "                 # the same alarm at a looser cut-off
 WEAK = "weak signs together"
 # Two alarms that read one model, one respelling or one translation see the same thing.
 SAME_KIND = {"safety net: tuned embeddings": "meaning", "sound: shared word, Indian accent": "sound: Indian accent",
-             "meaning: gloss": "meaning: dictionary"}
-ENOUGH_ALONE = {"logo: same picture", "logo: shared piece of a picture", "logo: picture idea in words", "logoread-same"}
+             "logo: same thing, same goods": "logo: picture idea in words", "meaning: gloss": "meaning: dictionary"}
+ENOUGH_ALONE = {"logo: same picture", "logo: shared piece of a picture", "logoread-same"}
 SAME_CODE = 1000                            # "short code" scores far above this when both marks are the same code
 READ_FROM_LOGO = {"main", "indic", "second", "other"}
 PACK_TEXT = SLOGAN = 4                      # words

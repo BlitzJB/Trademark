@@ -12,13 +12,13 @@ results folder, which takes the place of the old alarm's rows.
 
 ## Results
 
-Open corpus and journal 2292, 100 famous brands, after `flag_filter.py`, with the alarms as published on 27 December. Two sets of glosses
+Open corpus and journal 2292, 100 famous brands, after `flag_filter.py`, with the alarms as published on 27 December, 18:59 UTC. Two sets of glosses
 were written independently for the test names; 523 of 854 are word for word the same.
 
 | | Today | Dictionary alone (`--no-glosses`) | With glosses, set 1 | Set 2 |
 |---|---|---|---|---|
-| Flags a week, 100 clients | 3,240 | 3,077 | 3,103 | 3,099 |
-| Flags with a translation alarm | 293 | 96 | 135 | 130 |
+| Flags a week, 100 clients | 3,174 | 3,011 | 3,037 | 3,033 |
+| Flags with a translation alarm | 293 | 95 | 134 | 129 |
 | Flags resting on it alone | 195 | 29 | 55 | 51 |
 | Real conflicts caught, first records | 726 of 741 | 726 | 726 | 726 |
 | Real conflicts caught, corrected records | 733 of 741 | 733 | 733 | 733 |

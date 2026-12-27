@@ -4,14 +4,17 @@
 
 | Open corpus, journal 2292, 100 famous brands | Before | After |
 |---|---|---|
-| Flags per client a week | 48.4 | 32.0 |
-| The same, with filings of one mark joined | not measured | 30.0 |
-| Middle client | 43 | 30 |
+| Flags per client a week | 48.3 | 31.7 |
+| The same, with filings of one mark joined | not measured | 29.8 |
+| Middle client | 43 | 28 |
 | Clients with typed names only | 37.5 | 23.8 |
 | Real conflicts caught, first records | 726 of 741 | 726 of 741 |
 | Real conflicts caught, corrected records | 733 of 741 | 733 of 741 |
 | Constructed conflicts caught | 381 of 381 | 381 of 381 |
 | Harmless near misses flagged | 146 of 253 | 130 of 253 |
+
+These are the results with the visual alarms of 27 December, 18:59 UTC. The per-rule and per-line figures below were measured on the results
+just before that, which left 32.0.
 
 2,534 of the week's flags had been read one by one before the filter was written. It drops 659 of them, all judged false, and
 keeps all 64 that were not.
@@ -84,7 +87,6 @@ clients `well_known` when they join.
   constructed ones.
 - Weak likenesses across unrelated classes, such as a translation, are now dropped. No known conflict is of that kind, but a very famous
   mark could make such a claim.
-- Two of 106 built test packs with a copied symbol trip only "logo: picture idea in words", which therefore also passes alone.
 - The list of common words was written by hand and has few Indian words.
 
     python -m evals.flag_filter RESULTS OUT --corpus DIR --week SUITE_DIR --classes FILE... --clients FILE... --readings FILE...

@@ -40,6 +40,7 @@ def test_one_model_or_a_looser_cut_off_is_not_a_second_kind():
     assert rule(trip("meaning"), trip("safety net: tuned embeddings"), **far) == "unrelated goods"
     assert rule(trip("meaning: dictionary"), trip("same goods, meaning: gloss"), **far) == "unrelated goods"
     assert rule(trip("main word: covered"), trip("same goods, main word: covered"), **far) == "unrelated goods"
+    assert rule(trip("logo: picture idea in words"), trip("logo: same thing, same goods"), **far) == "unrelated goods"
 
 
 @pytest.mark.parametrize("alarm, score", [("logo: same picture", "0.1"), ("logo: shared piece of a picture", "0.1"), ("short code", "950000")])
