@@ -1,7 +1,7 @@
 """Drop flags that nothing but a chance likeness supports. Runs once, after every alarm and evals.same_goods.
 
     python -m evals.flag_filter RESULTS OUT --corpus DIR --week SUITE_DIR --classes FILE... [--clients FILE...] [--part open]
-        [--readings FILE...]
+        [--readings FILE...] [--registry LIST.pdf]
 
 RESULTS holds one folder an alarm thread, each with pairs.csv and week.csv. OUT gets the same folders, where a dropped trip has
 tripped = 0 in pairs.csv and no row in week.csv, and dropped.tsv, which gives the rule behind every flag that is gone. No alarm and
@@ -20,6 +20,7 @@ kept only because it lost no real conflict, on the open corpus or on fresh ones 
   unrelated goods Goods neither in the same class nor in classes the UK or US office lists as related need two kinds of alarm.
                   A copied picture, the same name read in both logos and the same short code pass alone. So does an unknown class.
                   A client whose record says "well_known": true skips this rule, for such a mark can sue over any goods.
+                  --registry marks clients by itself, from the Registry's list (see evals.well_known). "well_known": false overrules it.
   small print     A likeness only with a slogan or trade words in a second line of the application's logo needs two kinds of alarm.
                   A shorter second line may be a second brand, and counts in full.
   pack text       So does a likeness with four or more words read off the client's own logo or pack.
@@ -32,6 +33,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .run_alarms import read
+from .well_known import entries_of, naming
 
 SAME_GOODS = "same goods, "                 # the same alarm at a looser cut-off, so not a second kind
 WEAK = "weak signs together"
@@ -153,6 +155,7 @@ def main():
     parser.add_argument("--classes", type=Path, nargs="*", default=[], help='files of {"id", "classes"}, which win over the marks\' own')
     parser.add_argument("--clients", type=Path, nargs="*", help="client marks judged in the week; the corpus's own if left out")
     parser.add_argument("--readings", type=Path, nargs="*", default=[], help="names read in the logos, to join filings of one mark")
+    parser.add_argument("--registry", type=Path, help="the Trade Marks Registry's list of well-known marks (PDF)")
     args = parser.parse_args()
     if args.out.resolve() == args.results.resolve():
         parser.error("OUT must be another folder: the alarms' own results are kept")
@@ -160,13 +163,17 @@ def main():
     given = {str(m["id"]): m["classes"] for path in args.classes for m in read(path)}
     classes = lambda m: set(map(int, given.get(str(m["id"])) or m["classes"] or []))
     marks, week = ({str(m["id"]): classes(m) for m in read(path)} for path in (args.corpus / args.part / "marks.jsonl", args.week / "marks.jsonl"))
-    brand, by_brand, well_known = {}, defaultdict(set), set()
+    brand, by_brand, said = {}, defaultdict(set), {}
     for path in args.clients or [args.corpus / "background" / f"clients-{args.part}.jsonl"]:
         for m in read(path):
             brand[str(m["id"])] = m["brand"]
             by_brand[m["brand"]] |= classes(m)
-            if m.get("well_known"):
-                well_known.add(m["brand"])
+            if "well_known" in m:
+                said[m["brand"]] = said.get(m["brand"], False) or m["well_known"]
+    well_known = {b for b, yes in said.items() if yes}
+    if args.registry:
+        listed = entries_of(args.registry)
+        well_known |= {b for b in by_brand if b not in said and naming(b, listed)}
     goods = {("pair", p["pair_id"]): (marks[p["client_id"]], marks[p["application_id"]]) for p in read(args.corpus / args.part / "pairs.jsonl")}
 
     def flag(row):
@@ -220,6 +227,7 @@ def main():
     flags = sum(key[0] != "pair" for key in trips)
     print(f"week: {flags} flags, {flags - len(in_week)} left in {len(items)} items; corpus pairs dropped: {len(dropped) - len(in_week)}")
     print(dict(Counter(d[2] for d in in_week)))
+    print(f"{len(well_known)} of {len(by_brand)} clients well known")
 
 
 if __name__ == "__main__":

@@ -21,4 +21,6 @@ def test_naming_offers_every_mention_for_a_person_to_read():
     assert found("Blueheron") == [3]
     assert found("KESTREL") == [3]           # split over two lines in the PDF
     assert found("L'ORIOLE") == [4]
+    assert found("ACORNS A") == [] and found("KESTREL K") == [3]
+    assert found("3") == []                  # the entry's own number
     assert found("CORN") == found("ORN") == found("™") == []
