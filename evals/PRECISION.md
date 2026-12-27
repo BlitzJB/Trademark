@@ -32,26 +32,24 @@ keeps all 64 that were not.
 
 These always pass alone: a copied picture, the same name read in both logos, the same short code, and any flag where a goods class is unknown.
 
-**Well-known clients.** Such a mark can object on any goods, so its client skips the goods rule. With `--registry LIST.pdf` the filter marks
-clients by itself, from the Trade Marks Registry's own list: 345 entries (10 February 2025), each with the court or registrar behind it.
-`"well_known"` on a client's record, true or false, overrules the list. The other figures on this page are without the list.
+**Well-known clients.** Such a mark can object on any goods, so its client skips the goods rule. The filter marks clients by itself, from
+the Trade Marks Registry's own list: 345 entries (10 February 2025), each with the court or registrar behind it. `"well_known"` on a client's
+record, true or false, overrules the list. The other figures on this page are without the list (`--no-registry`).
 
-The lookup goes by name and marks 25 of the 100 brands. For 22 the entry is about that owner's mark. For the other 3 the name is only an
-opponent's or in an address, which costs flags but no conflict. On the latest visual alarms, before the faint-likeness rule:
+A client is marked when its brand is a listed mark or opens with one, as TATA SALT does. That marks 23 of the 100 brands. One of them is wrong,
+SUN CITY for Sun Pharma's SUN, which costs flags but no conflict. Half of the listed marks are printed as pictures, so the file
+`alarm_data/well_known_marks.tsv` was written by eye and checked against the text.
 
 | | Flags a client a week, all 100 |
 |---|---|
-| Nobody marked | 31.7 |
-| The 22 marked | 34.0 |
-| All 25 the lookup finds | 34.5 |
-| All 100 marked (visual alarms just before these) | 43.2 |
+| Nobody marked | 30.8 |
+| The 23 the list marks | 32.9 |
+| All 100 marked (before the faint-likeness rule, earlier visual alarms) | 43.2 |
 
-With the faint-likeness rule, the lookup leaves 33.2.
-
-Each marked client gets about 11 more. Recall on the open cases, 726 of 741, does not change, because the filter lost none of them. What it
-buys shows only in the forced worst case: with unrelated goods on every pair of the Indian court suite, the filter loses 6 of 227 caught
-disputes, and 3 of those 6 belong to owners on the list. It hardly helps on the outside pairs (at most 2 of 97), whose owners are mostly
-American or Brazilian. The list leaves out some household names, so also ask each client for court findings of its own.
+Recall on the open cases, 726 of 741, does not change, because the filter lost none of them. What it buys shows only in the forced worst
+case: with unrelated goods on every pair of the Indian court suite, the filter loses 6 of 227 caught disputes, and 4 of those 6 belong to
+owners on the list. It hardly helps on the outside pairs (at most 2 of 97), whose owners are mostly American or Brazilian. The list leaves
+out some household names, so also ask each client for court findings of its own.
 
 **One line for one mark.** `items.tsv` joins filings of the same mark (same typed name, or same names read in the logo), which leaves 30.0 lines
 a client a week and hides nothing. Lines with more kinds of alarm come first: the 9% with five or more hold 39 of the 63 lines known

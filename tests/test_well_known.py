@@ -1,26 +1,21 @@
-from evals.well_known import entries, naming
+import pytest
 
-TABLES = [
-    [["S No.", None, "Trademark"], ["1", "ACORN for\nshoes", "Acorn Ltd", "1998 PTC 1"], ["", "", "Delhi"]],
-    [["", "3.", "BLUE HERON FOODS", "The Registrar observed that the “Kes-\ntrel” is well known. 12 Acorn Road"]],
-    [["1999", "not an entry"], ["4", "L’ORIOLE S.A.", "the mark L' ORIOLE"]],
-]
+from evals.well_known import listed, marks
+
+KNOWN = marks()
 
 
-def test_entries_run_over_rows_and_skip_unreadable_numbers():
-    listed = entries(TABLES)
-    assert [n for n, _ in listed] == [1, 3, 4]
-    assert listed[0][1] == "1 ACORN for shoes Acorn Ltd 1998 PTC 1 Delhi"
-    assert "not an entry" in listed[1][1]
+def test_every_entry_of_the_registry_is_there():
+    assert sorted({int(entry) for entry, _, _ in marks()} | PICTURES) == list(range(1, 346))
 
 
-def test_naming_offers_every_mention_for_a_person_to_read():
-    listed = entries(TABLES)
-    found = lambda brand: [n for n, _ in naming(brand, listed)]
-    assert found("ACORN") == [1, 3]          # 3 is only an address
-    assert found("Blueheron") == [3]
-    assert found("KESTREL") == [3]           # split over two lines in the PDF
-    assert found("L'ORIOLE") == [4]
-    assert found("ACORNS A") == [] and found("KESTREL K") == [3]
-    assert found("3") == []                  # the entry's own number
-    assert found("CORN") == found("ORN") == found("™") == []
+PICTURES = {29, 30, 100, 131, 134, 158, 213, 221, 228, 232, 258, 290, 307, 342, 343}
+
+
+@pytest.mark.parametrize("brand, entry", [
+    ("KFC", "265"), ("DR. REDDY'S", "11"), ("Nescafé Classic", "162"), ("TATA SALT", "46"), ("BRIDGESTONE B", "277"), ("घड़ी", "114"),
+    ("BLUEDART", "263"), ("KitKat Chunky", "28"), ("L’Oréal", "208"), ("DOMINO'S", None), ("TATAMI", None), ("घडा", None), ("0", None), ("™", None),
+])
+def test_a_client_is_found_by_its_house_mark(brand, entry):
+    found = [e for e, _ in listed(brand, KNOWN)]
+    assert (entry in found) if entry else not found

@@ -1,7 +1,7 @@
 """Drop flags that nothing but a chance likeness supports. Runs once, after every alarm and evals.same_goods.
 
     python -m evals.flag_filter RESULTS OUT --corpus DIR --week SUITE_DIR --classes FILE... [--clients FILE...] [--part open]
-        [--readings FILE...] [--registry LIST.pdf]
+        [--readings FILE...] [--no-registry]
 
 RESULTS holds one folder an alarm thread, each with pairs.csv and week.csv. OUT gets the same folders, where a dropped trip has
 tripped = 0 in pairs.csv and no row in week.csv, and dropped.tsv, which gives the rule behind every flag that is gone. No alarm and
@@ -20,7 +20,7 @@ kept only because it lost no real conflict, on the open corpus or on fresh ones 
   unrelated goods Goods neither in the same class nor in classes the UK or US office lists as related need two kinds of alarm.
                   A copied picture, the same name read in both logos and the same short code pass alone. So does an unknown class.
                   A client whose record says "well_known": true skips this rule, for such a mark can sue over any goods.
-                  --registry marks clients by itself, from the Registry's list (see evals.well_known). "well_known": false overrules it.
+                  Clients on the Registry's list are marked by themselves (see evals.well_known). "well_known": false overrules it.
   faint likeness  On goods not in the same class, a likeness in letter shapes alone (KYRON / KYBUN) needs a second kind of alarm. So do
                   three letters or fewer found inside a longer word (Liv.52 / Delivering). Well-known clients are no exception.
   small print     A likeness only with a slogan or trade words in a second line of the application's logo needs two kinds of alarm.
@@ -35,7 +35,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .run_alarms import read
-from .well_known import entries_of, naming
+from .well_known import listed, marks as registry
 
 SAME_GOODS = "same goods, "                 # the same alarm at a looser cut-off, so not a second kind
 WEAK = "weak signs together"
@@ -168,7 +168,7 @@ def main():
     parser.add_argument("--classes", type=Path, nargs="*", default=[], help='files of {"id", "classes"}, which win over the marks\' own')
     parser.add_argument("--clients", type=Path, nargs="*", help="client marks judged in the week; the corpus's own if left out")
     parser.add_argument("--readings", type=Path, nargs="*", default=[], help="names read in the logos, to join filings of one mark")
-    parser.add_argument("--registry", type=Path, help="the Trade Marks Registry's list of well-known marks (PDF)")
+    parser.add_argument("--no-registry", action="store_true", help="leave out the Registry's list of well-known marks")
     args = parser.parse_args()
     if args.out.resolve() == args.results.resolve():
         parser.error("OUT must be another folder: the alarms' own results are kept")
@@ -184,9 +184,9 @@ def main():
             if "well_known" in m:
                 said[m["brand"]] = said.get(m["brand"], False) or m["well_known"]
     well_known = {b for b, yes in said.items() if yes}
-    if args.registry:
-        listed = entries_of(args.registry)
-        well_known |= {b for b in by_brand if b not in said and naming(b, listed)}
+    if not args.no_registry:
+        known = registry()
+        well_known |= {b for b in by_brand if b not in said and listed(b, known)}
     goods = {("pair", p["pair_id"]): (marks[p["client_id"]], marks[p["application_id"]]) for p in read(args.corpus / args.part / "pairs.jsonl")}
 
     def flag(row):
