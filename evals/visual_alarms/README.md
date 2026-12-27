@@ -146,7 +146,8 @@ vectors and the `symbol` layer already saved, so there is no new model. It has i
 |---|---|---|
 | Court disputes over packs, not used to build it: claims caught | 61 of 61 | 61 of 61 |
 | ... with the other side's picture relit, black and white, cropped, recoloured or slanted | 59 or 60 | not run |
-| Unrelated packs in the same class that trip, same court photographs | 13% | 43%, slightly less since |
+| Unrelated packs in the same class that trip, between court photographs | 13% | 43%, slightly less since |
+| ... between journal pictures, the normal use | 2.7% | not run |
 | Trips per client with a pack, a real week, same class | 0.6 (most 6) | |
 | Open part, all alarms together, first records | 726 of 741 | 726 of 741 |
 | Flags per client a week, all alarms, before / after the flag filter | 48.3 / 29.6 | 48.3 / 29.6 |
@@ -162,6 +163,18 @@ reference issue instead of twelve), so they are not a blind test of those.
 **The older alarms were not made stricter on packs.** Asking pack pairs to reach a floor on this score as well loses no known conflict, but
 it saves at most 0.6 flags a client a week after the filter. It would silence a client's emblem on a differently designed pack: of 140 built
 pairs of packs that share only an emblem, the mildest floor silences 32 and the strictest 129. The mildest saves 0.05 flags.
+
+**It finds packs pictured like the original, not every copied look.** A reviewer altered only the applicant's pictures in the 61 claims. With
+the middle of the front, the pack cut out on white, or grey it still catches 59 to 61. Redrawn in seven flat colours it catches 47, as a line drawing 41,
+and flat, cropped and with stronger colours 29. These stand-ins are harsher than a designer's artwork, so they show a direction, not a rate.
+A low score therefore says nothing, and must never be used to drop another alarm's flag.
+The older alarms cover most of that gap: seven of their picture checks, the others were not run, catch 55 of the 61 flat copies
+and 56 of the line drawings. With this alarm that makes 57 each, and 4 are missed.
+
+**A client needs every pack design on file.** Across court orders, one order's picture of the client's pack still trips against another order's
+picture of the copy for five of six brands. For the sixth it does not, because the client's two pack designs differ.
+
+The 106 packs are few: with random sets of 60 the rate of unrelated trips went from 13% to 26%, while the catch stayed the same.
 
 Tried and left out: colour and layout signatures (no gain, and worse on black and white or recoloured copies), a layer trained
 on owners with several packs (it learns the house brand), a pack finder for the new mark. Not covered: a copied pack filed as
