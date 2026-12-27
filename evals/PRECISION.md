@@ -55,6 +55,11 @@ them across classes, and the review thread's 222 real and 293 invented pairs. Na
 goods in neither the same nor a related class survive. Most of those have the same or nearly the same name, so this is a weak test of the goods
 rule. Name and filing alarms only, so it hardly tests the small-print and pack-text rules.
 
+A second Indian set holds 39 disputes between parties who sell different things, scored once: 39 caught, 39 left. Only 7 of them are in classes
+that neither office relates. In a forced worst case, with every pair of both Indian sets put into unrelated classes, 196 of 204 upheld or agreed
+disputes are caught and 189 are left. The 7 that go share a class in their real filings. Several of the owners are household names, so mark such
+clients `well_known` when they join.
+
 ## Tried and not taken
 
 - Dropping "weak signs together". It was alone in 5.3 flags a client a week (3.4 after this filter), and none of 100 we read was real, but it alone catches 7 of
