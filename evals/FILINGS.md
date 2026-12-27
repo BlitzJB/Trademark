@@ -40,17 +40,17 @@ other same-goods alarms at 8; the pictured name at strictness 0.5. Use a DIR of 
 
 ## Results on the open cases
 
-| Step | Caught, first records | Caught, corrected records | Trips per famous brand a week | The same, for the 90 brands whose goods are known |
-|---|---|---|---|---|
-| First full run, before the filings were read | 707 (95.4%) | 720 (97.2%), counted more loosely | 28.7 | |
-| With round 1 fixes to the name and logo alarms | 711 (96.0%) | 719 (97.0%) | 29.9 | 28.3 |
-| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 30.9 | 29.2 |
-| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 31.7 | 29.9 |
-| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 31.8 | 30.1 |
-| + looser translation cut-off, same or unknown goods only | 721 (97.3%) | 730 (98.5%) | 47.4 | 35.8 |
-| + looser shared-word cut-offs, same or unknown goods only | 725 (97.8%) | 734 (99.1%) | 53.3 | 37.1 |
-| + looser small-letter lookalikes, same or unknown goods only | 726 (98.0%) | 734 (99.1%) | 56.1 | 37.8 |
-| + looser trained name model, same or unknown goods only | 727 (98.1%) | 734 (99.1%) | 57.6 | 38.6 |
+| Step | Caught, first records | Caught, corrected records | Trips per famous brand a week |
+|---|---|---|---|
+| First full run, before the filings were read | 707 (95.4%) | 720 (97.2%), counted more loosely | 28.7 |
+| With round 1 fixes to the name and logo alarms | 711 (96.0%) | 719 (97.0%) | 29.9 |
+| + client name pictured in the logo | 711 (96.0%) | 719 (97.0%) | 30.9 |
+| + translation dictionary | 715 (96.5%) | 723 (97.6%) | 31.7 |
+| + same pattern of ideas, short code joined to a word, Chinese names read aloud | 716 (96.6%) | 725 (97.8%) | 31.8 |
+| + looser translation cut-off, same or unknown goods only | 721 (97.3%) | 730 (98.5%) | 37.4 |
+| + looser shared-word cut-offs, same or unknown goods only | 725 (97.8%) | 734 (99.1%) | 38.7 |
+| + looser small-letter lookalikes, same or unknown goods only | 726 (98.0%) | 734 (99.1%) | 39.4 |
+| + looser trained name model, same or unknown goods only | 727 (98.1%) | 734 (99.1%) | 40.1 |
 
 All out of 741. Constructed conflicts stay at 381 of 381. Harmless near misses that trip go from 106 to 130 of 253.
 
@@ -61,9 +61,10 @@ reported 738 while counting such catches and using a hand-written list of same-g
 **Missed or not proven, 7 cases:** 0349 SONY, 0612 HANUMAN, 1871 BEAUTY CRUSH, 0449 SICOOB, 2331 IFOOD, 1794 COLGATE / ANCHOR and
 1894 GORBATSCHOW. All need a real picture from the filing.
 
-**Load** depends on whether the client's goods are recorded. Ten of the 100 brands have none, and average 229 trips a week, because an
-unknown class counts as the same goods. Record classes when a client joins. Typical clients trip less: 300 applicants picked at
-random from an earlier journal, with their own classes, average 22 trips (median 20, one in ten above 38) on typed names alone.
+**Load** depends on the client's goods being recorded. Before ten of the 100 brands had classes, those ten averaged 229 trips a week,
+because an unknown class counts as the same goods; with classes they average 56, and all 100 average 40 (median 34). Record classes
+when a client joins. Typical clients trip less: 300 applicants picked at random from an earlier journal, with their own classes,
+average 22 trips (median 20, one in ten above 38) on typed names alone. The marks added by the corrected records are not in these figures.
 
 Cleared by a court, and tripping nothing (not counted above):
 
