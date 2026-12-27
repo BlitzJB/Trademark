@@ -25,7 +25,7 @@ never treat it as one without a name.
     pip install "vllm==0.36.*" && tar xf pack.tar && python job.py q8vl,q35_9b
 
     # on any machine with llama.cpp, and IndicBlockOCR-Q8_0.gguf with its
-    # mmproj file from huggingface.co/Hansda/indic-ocr-GGUF
+    # mmproj file from huggingface.co/Hansda/indic-ocr-GGUF, revision 086a07a5
     python -m logo_reading.indic llama-server MODEL MMPROJ readers/indic.jsonl \
         readers/q8vl.jsonl readers/q35_9b.jsonl -- open=CORPUS/open week=WEEK
 
@@ -38,6 +38,21 @@ The raw answers of every reader are in the project files, `logo-reading/readers/
 so everything after the GPU step repeats without a GPU. The A40 run of six models over
 about 5,000 logos cost about $0.47. `job.py` is a tidied copy of the script used in that
 run, with the same prompt and settings. It has since read 32 corrected pictures with vLLM 0.36.0, none failed.
+
+The alarm step stops, and writes nothing, if any picture has no usable reading. Name the
+ids you accept as unread with `--allow-unread`.
+
+### Frozen inputs for the held-out run
+
+The held-out readings are not made again: the raw answers exist and `combine.py` joins
+them. `sha256sum` should give:
+
+| File | Starts with |
+|---|---|
+| readers/q8vl.jsonl | f74104c00475 |
+| readers/q35_9b.jsonl | 70bcf24dbde4 |
+| readers/bodhan_routed.jsonl | 32f43231a7c9 |
+| names-heldout.jsonl | 130130cbac70 |
 
 ## What each name is passed on as
 

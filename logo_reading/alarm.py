@@ -8,6 +8,9 @@
     logoread-glance  the names are equal only after swapping letters that pass for
                      each other, as in WQVV and WOW
 
+Every picture must have been read. A picture with no reading, a failed one, or one marked
+as having text but no names stops the run, unless its id is given to --allow-unread.
+
 Only pairs with a picture on at least one side are judged; typed pairs belong to the name alarms.
 """
 
@@ -27,6 +30,18 @@ ALARMS = ("logoread-same", "logoread-near", "logoread-glance")
 def rows(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def check_read(pictures: list[str], read: dict[str, dict], allowed: set[str]) -> None:
+    """Stop if a picture was not read: its pairs would look like ones that did not trip."""
+    unread = []
+    for mark in pictures:
+        reading = read.get(mark)
+        if reading is None or reading["status"] == "failed" or (reading["status"] == "text") != bool(reading["names"]):
+            unread.append(mark)
+    unread = sorted(set(unread) - allowed)
+    if unread:
+        raise SystemExit(f"{len(unread)} pictures have no usable reading, for example {', '.join(unread[:5])}. Nothing was written.")
 
 
 def name_sets(mark: dict, reading: dict | None) -> tuple[set[str], set[str]]:
@@ -57,11 +72,21 @@ def main() -> None:
     for name in ("corpus", "names", "week", "out"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--part", default="open", choices=("open", "heldout"))
+    parser.add_argument("--allow-unread", nargs="+", default=[], metavar="ID", help="pictures known to be unread")
     a = parser.parse_args()
-    a.out.mkdir(parents=True, exist_ok=True)
 
     marks = {m["id"]: m for m in rows(a.corpus / a.part / "marks.jsonl")}
     read = {r["id"]: r for r in rows(a.names / f"names-{a.part}.jsonl")}
+    week_read = {r["id"]: r for r in rows(a.names / "names-week.jsonl")}
+    week_marks = rows(a.week)
+    folders = [a.corpus / d / f"clients-{a.part}.jsonl" for d in ("background", "background-copy")]
+    clients = rows(next(p for p in folders if p.exists()))
+    allowed = set(a.allow_unread)
+    check_read([i for i, m in marks.items() if m["image"]], read, allowed)
+    check_read([Path(c["image"]).stem for c in clients if c["image"]], read, allowed)
+    check_read([m["id"] for m in week_marks if m["image"]], week_read, allowed)
+    a.out.mkdir(parents=True, exist_ok=True)
+
     sets = {i: name_sets(m, read.get(i)) for i, m in marks.items()}
     with open(a.out / f"{a.part}-pairs.csv", "w", newline="", encoding="utf-8") as f:
         out = csv.writer(f)
@@ -72,13 +97,11 @@ def main() -> None:
                 result = judge(sets[c], sets[d])
                 out.writerows([pair["pair_id"], n, int(n in result), round(result.get(n, 0), 3)] for n in ALARMS)
 
-    week_read = {r["id"]: r for r in rows(a.names / "names-week.jsonl")}
-    week = [(m, name_sets(m, week_read.get(m["id"]))) for m in rows(a.week)]
-    clients = next(p for p in (a.corpus / d / f"clients-{a.part}.jsonl" for d in ("background", "background-copy")) if p.exists())
+    week = [(m, name_sets(m, week_read.get(m["id"]))) for m in week_marks]
     with open(a.out / f"{a.part}-week.csv", "w", newline="", encoding="utf-8") as f:
         out = csv.writer(f)
         out.writerow(["client_id", "application_id", "alarm", "score"])
-        for client in rows(clients):
+        for client in clients:
             # a background picture is a corpus picture, so its reading is already there
             mine = name_sets(client, read.get(Path(client["image"]).stem) if client["image"] else None)
             for mark, theirs in week:

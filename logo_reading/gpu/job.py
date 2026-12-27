@@ -16,11 +16,12 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+# (model, exact revision). None had changed since before the first run on 27 Dec 2026.
 MODELS = {
-    "q8vl": "Qwen/Qwen3-VL-8B-Instruct-FP8",
-    "q35_9b": "Qwen/Qwen3.5-9B",
-    "q35_4b": "Qwen/Qwen3.5-4B",
-    "gemma4e4b": "google/gemma-4-E4B-it",
+    "q8vl": ("Qwen/Qwen3-VL-8B-Instruct-FP8", "9cdc6310a8cb770ce18efaf4e9935334512aee45"),
+    "q35_9b": ("Qwen/Qwen3.5-9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a"),
+    "q35_4b": ("Qwen/Qwen3.5-4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"),
+    "gemma4e4b": ("google/gemma-4-E4B-it", "4ecc2ba63bcac23ba4a767fc87025b1450f84c9c"),
 }
 URL = "http://127.0.0.1:9000"
 PROMPT = """This picture is a trademark logo filed in India. Reply with JSON only.
@@ -93,7 +94,8 @@ def main(wanted: str = ",".join(MODELS)) -> None:
     Path("out").mkdir(exist_ok=True)
     items = [json.loads(line) for line in open("items.jsonl")]
     for tag in wanted.split(","):
-        command = ["vllm", "serve", MODELS[tag], "--served-model-name", "m", "--trust-remote-code", "--port", "9000"]
+        model, revision = MODELS[tag]
+        command = ["vllm", "serve", model, "--revision", revision, "--served-model-name", "m", "--trust-remote-code", "--port", "9000"]
         command += ["--max-model-len", "4096", "--gpu-memory-utilization", "0.92", "--max-num-seqs", "96"]
         command += ["--limit-mm-per-prompt", '{"image":1}']
         with open(f"out/{tag}.log", "w") as log:

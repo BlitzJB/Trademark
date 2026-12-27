@@ -1,9 +1,14 @@
+import csv
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from logo_reading.alarm import judge, name_sets
+import pytest
+
+from logo_reading import alarm
+from logo_reading.alarm import check_read, judge, name_sets
 from logo_reading.combine import combine
 from logo_reading.indic import INDIC
 from logo_reading.spelling import in_english
@@ -87,3 +92,41 @@ def test_a_logo_with_nothing_read_never_trips():
 
 def test_indian_letters_are_recognised():
     assert INDIC.search("માં") and not INDIC.search("Café 半邊雞")
+
+
+def test_an_unread_picture_stops_the_run():
+    good = {"a": combine([vision("PATIO")]), "b": combine([vision("")])}
+    check_read(["a", "b"], good, set())
+    for bad in ({}, {"a": combine([None])}, {"a": {"status": "text", "names": []}}):
+        with pytest.raises(SystemExit):
+            check_read(["a"], bad, set())
+        check_read(["a"], bad, {"a"})
+
+
+def test_whole_run_writes_the_expected_trips(tmp_path, monkeypatch):
+    def write(name, rows):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    def mark(name, text=None, image=None):
+        return {"id": name, "text": text, "image": image}
+
+    def pair(client, application):
+        return {"pair_id": client + application, "client_id": client, "application_id": application}
+
+    write("open/marks.jsonl", [mark("c1", "PATIO"), mark("c2", "WOW"), mark("a1", None, "images/a1.png"), mark("a2", "PATIO")])
+    write("open/pairs.jsonl", [pair("c1", "a1"), pair("c2", "a1"), pair("c1", "a2")])
+    write("background/clients-open.jsonl", [mark("k1", "WOW"), mark("k2", None, "../open/images/a1.png")])
+    write("week.jsonl", [mark("w1", None, "images/w1.png"), mark("w2", "PATIO")])
+    write("names-open.jsonl", [{"id": "a1", **combine([vision("Patio")])}])
+    write("names-week.jsonl", [{"id": "w1", **combine([vision("WQVV")])}])
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["alarm", str(tmp_path), str(tmp_path), str(tmp_path / "week.jsonl"), str(out)])
+    alarm.main()
+
+    pairs = list(csv.DictReader(open(out / "open-pairs.csv", encoding="utf-8")))
+    assert len(pairs) == 6  # two pairs with a picture, three alarms; the typed pair is not judged
+    assert [(r["pair_id"], r["alarm"]) for r in pairs if r["tripped"] == "1"] == [("c1a1", "logoread-same")]
+    week = list(csv.reader(open(out / "open-week.csv", encoding="utf-8")))[1:]
+    assert week == [["k1", "w1", "logoread-glance", "1.0"], ["k2", "w2", "logoread-same", "1.0"]]
