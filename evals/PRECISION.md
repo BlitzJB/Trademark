@@ -4,17 +4,17 @@
 
 | Open corpus, journal 2292, 100 famous brands | Before | After |
 |---|---|---|
-| Flags per client a week | 48.3 | 31.7 |
-| The same, with filings of one mark joined | not measured | 29.8 |
-| Middle client | 43 | 28 |
-| Clients with typed names only | 37.5 | 23.8 |
+| Flags per client a week | 48.3 | 30.8 |
+| The same, with filings of one mark joined | not measured | 29.6 |
+| Middle client | 43 | 26 |
+| Clients with typed names only | 37.5 | 23.2 |
 | Real conflicts caught, first records | 726 of 741 | 726 of 741 |
 | Real conflicts caught, corrected records | 733 of 741 | 733 of 741 |
 | Constructed conflicts caught | 381 of 381 | 381 of 381 |
-| Harmless near misses flagged | 146 of 253 | 130 of 253 |
+| Harmless near misses flagged | 146 of 253 | 129 of 253 |
 
 These are the results with the visual alarms of 27 December, 18:59 UTC. The per-rule and per-line figures below were measured on the results
-just before that, which left 32.0.
+just before that and without the faint-likeness rule, which left 32.0.
 
 2,534 of the week's flags had been read one by one before the filter was written. It drops 659 of them, all judged false, and
 keeps all 64 that were not.
@@ -28,6 +28,7 @@ keeps all 64 that were not.
 | Small print: a likeness only with a slogan or trade words in a second line of the application's logo needs two kinds | 1.3 | "Taste of India" is nobody's brand. Shorter second lines may be a second brand and count in full. |
 | Shared common words (INDIA, PHARMA, INSTITUTE) | 1.1 | Nobody owns them. Words with a picture of their own, such as STAR or TIGER, are not on the list. A word that opens the client's name (ROYAL ENFIELD) still counts on the same goods. |
 | Four or more words read off the client's own pack need two kinds | 0.5 | The likeness is with "natural trace minerals", not with TATA |
+| Faint likeness on goods not in the same class: letter shapes alone, or three letters inside a longer word | 0.9, or 1.2 with the Registry's list | KYRON / KYBUN, Liv.52 / Delivering. When a likeness in shape is real, another alarm sees it too: none of 6,800 real conflicts rests on one of these alone. Well-known clients are no exception. |
 
 These always pass alone: a copied picture, the same name read in both logos, the same short code, and any flag where a goods class is unknown.
 
@@ -36,7 +37,7 @@ clients by itself, from the Trade Marks Registry's own list: 345 entries (10 Feb
 `"well_known"` on a client's record, true or false, overrules the list. The other figures on this page are without the list.
 
 The lookup goes by name and marks 25 of the 100 brands. For 22 the entry is about that owner's mark. For the other 3 the name is only an
-opponent's or in an address, which costs flags but no conflict. On the latest visual alarms:
+opponent's or in an address, which costs flags but no conflict. On the latest visual alarms, before the faint-likeness rule:
 
 | | Flags a client a week, all 100 |
 |---|---|
@@ -44,6 +45,8 @@ opponent's or in an address, which costs flags but no conflict. On the latest vi
 | The 22 marked | 34.0 |
 | All 25 the lookup finds | 34.5 |
 | All 100 marked (visual alarms just before these) | 43.2 |
+
+With the faint-likeness rule, the lookup leaves 33.2.
 
 Each marked client gets about 11 more. Recall on the open cases, 726 of 741, does not change, because the filter lost none of them. What it
 buys shows only in the forced worst case: with unrelated goods on every pair of the Indian court suite, the filter loses 6 of 227 caught
@@ -79,7 +82,19 @@ that neither office relates. In a forced worst case, with every pair of both Ind
 disputes are caught and 189 are left. The 7 that go share a class in their real filings. Several of the owners are household names, so mark such
 clients `well_known` when they join.
 
+**2,442 more refusals and decisions**, from the training side of `cmad` and `ttab`: 443 across classes, at most two for one application, and 1,999
+in the same class. No name is in the open corpus or the sets above. Two alarms learned from these pairs, so they are left out here. The other name alarms
+catch 441 of the 443 and 1,978 of the 1,999, and the filter drops none, 48 in unrelated classes included. With different but related
+classes forced on every pair of every set, the faint-likeness rule drops none either.
+
 ## Tried and not taken
+
+- A stricter bar for any lone spelling, sound or shape alarm on different goods. Half of these flags barely pass their cut-off, and
+  asking for 5% more saves 2.5 flags a client a week. But PHONEPE / POSTPE, PEDIGREE / PET-AGREE and JC / JOTACE would go
+  if their goods differed, and VEGAVILLE / WEGA, whose goods do differ, then hangs on the one alarm that has learned from it.
+- Ignoring a lone likeness in meaning when the client's name means nothing (TATA, KFC). It saves 0.9 to 1.8 flags a client a week. But that alarm
+  also hears and associates: COCA-COLA / KOKE, AVON / AVLON and APITT / APTI rest on it alone when their goods differ.
+- Letter by letter spelling in the faint-likeness rule (0.4). No known conflict needs it, but it holds PULSE / PLUSE.
 
 - Dropping "weak signs together". It was alone in 5.3 flags a client a week (3.4 after this filter), and none of 100 we read was real, but it alone catches 7 of
   the 2,921 outside conflicts (FERTUM / FOR SOIL FERTILIZERS, CHATORI / CHIKU). A higher cut-off loses some of them as well.

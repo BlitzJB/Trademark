@@ -11,7 +11,7 @@ items.tsv lists what is left of the week for whoever checks it, one line for one
 (same typed name, or same names read in the logo) is one line with all its application numbers, so nothing is hidden. Lines with
 the most kinds of alarm come first, as most true flags are there.
 
-Five rules. They come from reading 4,292 trips one by one (eval/triage/precision-per-alarm in the project files), and each was
+Six rules. They come from reading 4,292 trips one by one (eval/triage/precision-per-alarm in the project files), and each was
 kept only because it lost no real conflict, on the open corpus or on fresh ones (see evals/PRECISION.md).
 
   common word     A trip that rests on words anybody may use (INDIA, PHARMA, SPECIAL) is ignored, if the client's name has another word.
@@ -21,6 +21,8 @@ kept only because it lost no real conflict, on the open corpus or on fresh ones 
                   A copied picture, the same name read in both logos and the same short code pass alone. So does an unknown class.
                   A client whose record says "well_known": true skips this rule, for such a mark can sue over any goods.
                   --registry marks clients by itself, from the Registry's list (see evals.well_known). "well_known": false overrules it.
+  faint likeness  On goods not in the same class, a likeness in letter shapes alone (KYRON / KYBUN) needs a second kind of alarm. So do
+                  three letters or fewer found inside a longer word (Liv.52 / Delivering). Well-known clients are no exception.
   small print     A likeness only with a slogan or trade words in a second line of the application's logo needs two kinds of alarm.
                   A shorter second line may be a second brand, and counts in full.
   pack text       So does a likeness with four or more words read off the client's own logo or pack.
@@ -41,6 +43,9 @@ WEAK = "weak signs together"
 SAME_KIND = {"safety net: tuned embeddings": "meaning", "sound: shared word, Indian accent": "sound: Indian accent",
              "logo: same thing, same goods": "logo: picture idea in words"}
 ENOUGH_ALONE = {"logo: same picture", "logo: shared piece of a picture", "logoread-same"}
+LETTER_SHAPES = {"lookalike: small letters", "lookalike: capitals", "lookalike: drawn name"}
+INSIDE_A_WORD = {"main word: other way round": "client_name", "main word: rare run": "shared"}   # the alarm, and where it names the piece
+FEW_LETTERS = 3
 SAME_CODE = 1000                            # "short code" scores far above this when both marks are the same code
 READ_FROM_LOGO = {"main", "indic", "second", "other"}
 PACK_TEXT = SLOGAN = 4                      # words
@@ -114,6 +119,12 @@ def one_weak_sign(trip):
     return plain(trip["alarm"]) == WEAK and "," not in (trip.get("shared") or "")
 
 
+def faint(trip):
+    alarm = plain(trip["alarm"])
+    piece = INSIDE_A_WORD.get(alarm)
+    return alarm in LETTER_SHAPES or bool(piece) and len("".join(words(trip.get(piece)))) <= FEW_LETTERS
+
+
 def stands_alone(trip):
     alarm = plain(trip["alarm"])
     return alarm in ENOUGH_ALONE or alarm == "short code" and float(trip["score"] or 0) > SAME_CODE
@@ -138,6 +149,8 @@ def judge(trips, ours, theirs, well_known=False):
         return left, ""
     if not well_known and not may_compete(ours, theirs):
         return [], "unrelated goods"
+    if not same_class and all(faint(t) for t in left if plain(t["alarm"]) != WEAK) and kinds(left):
+        return [], "faint likeness"
     if all(map(on_slogan, left)):
         return [], "small print"
     if all(t.get("client_from") in READ_FROM_LOGO and len(words(t["client_name"])) >= PACK_TEXT for t in left):

@@ -72,6 +72,17 @@ def test_well_known_clients_skip_the_goods_rule():
     assert judge([trip("sound: English", "MCDONALD'S", "MACCOFFEE")], {30}, {12}, well_known=True)[0]
 
 
+def test_faint_likeness_on_other_goods_needs_a_second_kind():
+    related = {"ours": {32}, "theirs": {33}}
+    shapes = trip("lookalike: capitals", "KYRON", "KYBUN")
+    assert rule(shapes, **related) == "faint likeness"
+    assert rule(shapes) == rule(shapes, theirs=set()) == rule(shapes, trip("sound: English"), **related) == ""
+    assert judge([shapes], {32}, {33}, well_known=True)[1] == "faint likeness"
+    assert rule(trip("main word: rare run", "Liv.52", "Delivering", shared="liv"), **related) == "faint likeness"
+    assert rule(trip("main word: other way round", "TCS", "EUPHORICS", shared="euphorics"), **related) == "faint likeness"
+    assert rule(trip("main word: other way round", "MANKIND", "V-KIND HEALTHCARE", shared="kind"), **related) == ""
+
+
 def test_indian_words_stay_whole():
     assert flag_filter.words("सूर्यफूल भारत") == ["सूर्यफूल", "भारत"]
     assert flag_filter.words("പുലി தாமரை ক্\u200cষ") == ["പുലി", "தாமரை", "ক্\u200cষ"]
