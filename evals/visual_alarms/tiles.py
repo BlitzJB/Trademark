@@ -12,6 +12,7 @@ import torch
 from PIL import Image
 
 from .common import WORK, load
+from .describe import lettering as word_boxes
 from .views import background, square, views
 
 GRID, INK = 16, 0.04
@@ -20,7 +21,7 @@ GRID, INK = 16, 0.04
 def main(model):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     half = torch.float16 if device == "cuda" else torch.float32
-    lettering, r = load("store/lettering.json"), load("store/roles.json")
+    lettering, r = word_boxes(), load("store/roles.json")
     clients = list(dict.fromkeys(r["open_clients"] + list(r["open_bg"].values()) + r["heldout_clients"] + list(r["heldout_bg"].values()) + r["cal"]))
     applications = list(dict.fromkeys(r["w1"] + r["w2"] + r["open_applications"] + r["heldout_applications"]))
     if model == "dinol":

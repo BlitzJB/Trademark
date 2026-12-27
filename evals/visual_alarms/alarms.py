@@ -11,8 +11,13 @@ import argparse
 import csv
 from pathlib import Path
 
+import numpy as np
+
 from .common import WORK, load, model_files
-from .scores import BOXED, OWN_LEVEL, SYMBOLS, Data, Vectors, cached, cutoff, everything, figure_words_check, idea_check, look_check, name_check, picture_check, tile_check
+from .describe import busy
+from .details import details_check
+from .figures import read
+from .scores import BOXED, OWN_LEVEL, SYMBOLS, WINDOWS, Data, Vectors, cached, cutoff, everything, figure_name_check, figure_words_check, idea_check, look_check, name_check, objects, picture_check, same_object, tile_check
 from .train import layer
 
 # alarm: {check: kinds it judges}; I is a picture, T a typed name, client first.
@@ -20,8 +25,9 @@ from .train import layer
 ALARMS = {
     "same picture": {"pel+safety whole": ["II"], "so384+safety whole": ["II"], "so384+symbol plain-whole": ["II"], "qwen8b whole": ["II"], "gemma whole": ["II"]},
     "shared piece of a picture": {"pel+symbol plain-piece": ["II"], "pel+symbol piece-piece": ["II"], "pel+symbol drawing-in-whole": ["II"], "pel+symbol crop": ["II"],
-                                  "pel+symbol own-part": ["II"], "pel+symbol own-boxed": ["II"], "dinol own-part": ["II"]},
-    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"]},
+                                  "pel+symbol own-part": ["II"], "pel+symbol own-boxed": ["II"], "pel+symbol own-colour": ["II"], "dinol own-part": ["II"],
+                                  "pel+symbol own-window": ["II"], "details device-on-pack": ["II"]},
+    "picture idea in words": {"idea+gemma pic": ["II"], "idea+gemma figures": ["II"], "same-object pel+symbol own-boxed": ["II"]},
     "typed name against logo": {"pel name-raw": ["TI", "IT"], "so384 name-logo": ["TI", "IT"], "qwen8b name-raw": ["TI", "IT"], "gemma name-raw": ["TI", "IT"]},
     "typed names, drawn": {"pel+safety whole": ["TT"], "so384+safety whole": ["TT"]},
     "typed names, not drawn": {"pel name-raw": ["TT"], "pel name-logo": ["TT"], "so384 name-logo": ["TT"],
@@ -41,14 +47,22 @@ class Checks:
         return self.vectors[name]
 
     def function(self, check):
+        if check.startswith("same-object "):
+            return same_object(self.function(check[12:]), objects(self.data))
+        if check == "details device-on-pack":
+            return details_check()
         source, how = check.split(" ")
         model, _, extra = source.partition("+")
         if model == "tiles":
             return tile_check(extra, how)
         if check == "idea+gemma figures":
             return figure_words_check(extra)
+        if check == "idea+gemma figure-name":
+            return figure_name_check(extra)
         if model == "idea":
             return idea_check(extra, how)
+        if how == "own-window":
+            return look_check(self.vectors_for(model, extra, "windows"), self.data, OWN_LEVEL["own-device"], WINDOWS)
         if how in OWN_LEVEL:
             return look_check(self.vectors_for(model, extra, "" if how in ("own-part", "own-crop") else "figures"), self.data, OWN_LEVEL[how])
         if how == "name-pictured":
@@ -61,18 +75,26 @@ class Checks:
 
     def inputs(self, check):
         """The saved files a check reads. Stops when one of them lacks a mark."""
+        if check.startswith("same-object "):
+            return [WORK / "vec/figures.json", *self.inputs(check[12:])]
+        if check.startswith("details"):
+            self.data.require(check, set(np.load(WORK / "vec/details.npz")["device_id"]), None)
+            return [WORK / "vec/details.npz", Path(__file__).parent / "details.py"]
         model, _, extra = check.split(" ")[0].partition("+")
         if model in ("idea", "tiles"):
             files = {"idea": ["desc.npz", "describe.json", "figure_words.npz", "figures.json"], "tiles": [f"patch_{extra}.npz"]}[model]
             files = [WORK / "vec" / f for f in files if (WORK / "vec" / f).exists()]
             if model == "idea":
-                said = load("vec/figures.json" if check.endswith("figures") else "vec/describe.json")
+                said = load("vec/figures.json" if "figure" in check else "vec/describe.json")
                 self.data.require(check, said, None)
             return files
         if model not in self.checked:
             at = self.vectors_for(model)
             self.data.require(model, at.pictures, at.text_at or None)  # some models cannot read names
             self.checked.add(model)
+        if check.endswith("own-window"):
+            have, said, figures = {k for k, look in self.vectors_for(model, extra, "windows").at if look == "w0"}, load("vec/describe.json"), load("vec/figures.json")
+            self.data.require(check, have | {k for k in said if not busy(said[k], read(figures[k]))}, None)
         return model_files(model)
 
     def scores(self, check, kinds):

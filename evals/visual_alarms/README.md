@@ -2,60 +2,76 @@
 
 Separate strict alarms for marks that look alike: logo against logo, typed name against logo, and typed names
 that look alike. Any alarm that trips makes the pair a candidate for an agent to look into. Built to run next
-to the name and logo-reading alarms, not alone. Status: review round 1 worked in; the
+to the name and logo-reading alarms, not alone. Status: review rounds 1 and 2 worked in; the
 held-out part of the corpus has not been scored.
 
 ## Results, open part of the failure corpus
 
-**The fair test of the pictures:** 220 of the 741 real conflicts have a picture, and names and logo reading together
-miss 36 of those. The visual alarms catch **35 of the 36**. The one left is Sony against Barão das Capas, where the
-picture we hold shows no link. Most of the other catches below are typed names, which other alarms catch too.
+**The fair test of the pictures:** 220 of the 741 real conflicts have a picture, and all other alarms together miss 34 of
+those. The visual alarms catch **33 of the 34**. The one left is Sony against Barão das Capas, where the picture we hold
+shows no link. Most of the other catches below are typed names, which other alarms catch too.
 
-| Nothing exempted | Visual alarms alone | With the name and logo-reading alarms |
+"All alarms" adds the name, logo-reading and filing alarms, with their files of 27 December, 14:25 UTC. Those files keep changing.
+
+| Nothing exempted | Visual alarms alone | All alarms |
 |---|---|---|
-| Real conflicts caught, first records | 647 of 741 (87.3%) | 711 of 741 (96.0%) |
-| Real conflicts caught, corrected records | 661 | 723 (97.6%) |
-| Constructed conflicts caught | 365 of 381 | 381 of 381 |
+| Real conflicts caught, first records | 647 of 741 (87.3%) | 727 of 741 (98.1%) |
+| ... on unseen cases, round 1 list, see below | 631 to 639 | **716 to 717** (against 724 then) |
+| Real conflicts caught, corrected records | 661 | 738 (737 without 0449) |
+| Constructed conflicts caught | 365 of 381 | |
 | Harmless near misses that trip | 51 of 253 | |
-| Trips per client in a real week (journal 2292) | 7.6 | 30.0 |
-| ... the 33 clients with a logo | 15.5 | **47.7** |
-| ... the 67 clients with only names | 3.7 | 21.3 |
+| Trips per client in a real week (journal 2292) | 8.5 | 41.6 |
+| ... the 33 clients with a logo | 18.2 | **64.8** |
+| ... the 67 clients with only names | 3.7 | 30.1 |
 
-The right-hand column depends on the other threads' files, which keep changing. With their files of 27 December,
-11:35 UTC, all alarms together catch 724 at 37.2 trips per client (56.7 with a logo, 27.6 with only names). The visual
-column has not moved.
+Plan the agent step on the two client groups, not on the average. The other alarms alone catch 692 at 36.5 trips.
 
-Plan the agent step on the two client groups, not on the average. The other alarms alone catch 667 at 25.6 trips.
-
-| Alarm | Real caught | Trips per client a week | Real conflicts caught by no other alarm of any thread |
+| Alarm | Real caught | Trips per client a week | Real conflicts caught by no other alarm of any kind |
 |---|---|---|---|
-| same picture | 180 | 1.3 | 0267, 0706, 1145 |
-| shared piece of a picture | 159 | 2.0 | 0708, 1057, 1269 |
-| picture idea in words | 32 | 1.0 | 0631 |
+| same picture | 180 | 1.3 | none |
+| shared piece of a picture | 167 | 3.0 | 1057 |
+| picture idea in words | 50 | 1.0 | 0631 |
 | typed name against logo | 54 | 2.6 | none |
-| typed names, drawn | 380 | 0.8 | 0235 |
-| typed names, not drawn | 438 | 1.4 | 0080, 0223, 0342, 0675, 1928, 1930, 2272 |
+| typed names, drawn | 380 | 0.8 | none |
+| typed names, not drawn | 438 | 1.4 | 0080, 2272 |
 
-Fragile among these: 0267 (only a shield shape matches), 0080 (one check, by a small margin), 0708 (the finder missed
+Fragile: 0267 (only a shield shape matches), 0080 (one check, by a small margin), 0708 (the finder missed
 the small word Vivanta, so it was compared as if it were a drawing), 0702 and 1269 (margins of 0.5 and below).
 
-As the cut-offs tighten (strictness, see below). "All" includes the other two threads' alarms at their own settings:
+As the cut-offs tighten (strictness, see below). "All" includes the other alarms at their own settings:
 
-| Strictness | Real caught | Of the 36 | All: real caught | Trips per client | 100 clients | 1,000 clients | All: trips per client | With a logo | Names only |
+| Strictness | Real caught | Of the 34 | All: real caught | Trips per client | 100 clients | 1,000 clients | All: trips per client | With a logo | Names only |
 |---|---|---|---|---|---|---|---|---|---|
-| 0.05 | 549 | 28 | 699 | 1.3 | 128 | 1,280 | 26.0 | 37.8 | 20.2 |
-| 0.1 | 586 | 29 | 701 | 2.1 | 214 | 2,140 | 26.5 | 39.3 | 20.3 |
-| 0.25 | 621 | 34 | 707 | 4.2 | 423 | 4,230 | 27.7 | 42.3 | 20.6 |
-| **0.5** | **647** | **35** | **711** | **7.6** | **758** | **7,580** | **30.0** | **47.7** | **21.3** |
-| 1 | 666 | 35 | 712 | 13.6 | 1,359 | 13,590 | 34.5 | 57.8 | 23.0 |
-| 2 | 682 | 35 | 712 | 25.0 | 2,502 | 25,020 | 44.1 | 78.8 | 27.0 |
+| 0.05 | 551 | 26 | 718 | 1.4 | 137 | 1,370 | 37.0 | 52.8 | 29.2 |
+| 0.1 | 586 | 27 | 720 | 2.3 | 228 | 2,280 | 37.6 | 54.4 | 29.3 |
+| 0.25 | 623 | 33 | 726 | 4.6 | 461 | 4,610 | 38.9 | 58.1 | 29.5 |
+| **0.5** | **647** | **33** | **727** | **8.5** | **847** | **8,470** | **41.6** | **64.8** | **30.1** |
+| 1 | 666 | 33 | 727 | 15.2 | 1,518 | 15,180 | 46.6 | 76.6 | 31.8 |
+| 2 | 682 | 33 | 727 | 28.1 | 2,814 | 28,140 | 57.4 | 101.9 | 35.5 |
 
 ### On unseen cases
 
-The checks were chosen on the open part, which flatters it. `crossval.py` picks from 112 candidate checks with one
-mechanical rule on four fifths of the cases and scores the rest, six times over: **703 to 706** with the other alarms,
-where the same rule choosing on every case gets 712 and our list gets 711. Alone: 631 to 639 against 650. The checks
-for figures were also designed after seeing 0631 and 0702, so those two catches are not evidence for new cases.
+The checks were chosen on the open part, which flatters it. `crossval.py` picks from all candidate checks with one mechanical
+rule on four fifths of the cases and scores the rest, six times over. On the round 1 list this gave **716 to 717** with all
+other alarms, filing alarms included, where our own list got 724, and 631 to 639 alone against 647. It has not finished on the
+round 2 list yet. The checks for figures were designed after seeing 0631 and 0702, so those two catches are not evidence for new cases.
+
+### Changes in round 2: a client's device on someone else's pack
+
+The corpus has hardly any such case, so recall on it cannot show this. The test is 140 devices cut from real logos of
+issue 2292 and printed at a random place, 18% to 42% of its size, on a real pack from the same issue: on its own paper, as ink
+only, or in one flat colour. The client is the full logo. The same packs without the device never trip.
+
+| Added, in this order | Caught, of 140 | Real caught, first records (alone / all) | Trips per client (visual / all) |
+|---|---|---|---|
+| Round 1 list, symbols no longer painted out as letters | 65 | 647 / 727 | 7.6 / 40.8 |
+| Every one-colour shape alone, and drawings inside a filled shape | 71 | 647 / 727 | 7.8 / 40.9 |
+| Overlapping squares of the pack, three sizes | 90 | 647 / 727 | 8.4 / 41.5 |
+| Small details that keep their arrangement (SIFT points, no model) | about 105 | 647 / 727 | 8.5 / 41.6 |
+| Figures that show the same thing, compared by eye | 106 | 647 / 727 | 8.5 / 41.6 |
+
+On paper 46 of 47, as ink only 40 of 47, in one flat colour only 20 of 46. These devices are exact copies; one drawn again by hand will be harder. The method was
+settled on this same test, so the rate for new devices may be a little lower. No real conflict was gained or lost.
 
 ### Changes in round 1
 
@@ -83,6 +99,7 @@ are cut to their left third, and what matches is largely the cut triangle.
    client's side and the application's side. A plain mark that resembles everything therefore needs more.
 4. Figures are also cut out alone, because one that touches the lettering is lost in a crop: blobs of one ink colour,
    drawings inside a filled shape (from the filings thread), and boxes from a vision model asked to list every figure.
+   Packs and other busy pictures are also cut into overlapping squares, and searched for the other mark's small details.
    That model also names each figure, and the names are compared. With many cut-outs a side, the best raw match is
    nearly always two ordinary letters, so in the "own" checks each cut-out is measured against its own neutral
    likenesses first. PUMA against SOL is caught by the names
@@ -114,7 +131,7 @@ across all threads, one of them GLOBE against its Tamil spelling.
 | Tried | Outcome |
 |---|---|
 | DINOv3 L, whole | nothing the others missed; on parts it is now used, because it alone sees 0702 (a C in a square, with and without words) |
-| Tile-by-tile comparison (DINOv3, PE-Core) | finds a few more small shared symbols, none unique in the suite |
+| Tile-by-tile comparison (DINOv3, PE-Core) | finds a few more small shared symbols, none unique in the suite; overlapping squares and detail matching do this job on packs |
 | Colour and layout of packs | 4 to 6 real conflicts, none unique |
 | Turned, mirrored and recoloured copies | little beyond the plain-style looks, but the corpus has no real case of any of them, so barely tested |
 | Client name against what a logo pictures ("a logo with a picture of NAME") | no new conflict; lives in PR 9 |
@@ -128,11 +145,16 @@ across all threads, one of them GLOBE against its Tamil spelling.
 - **Source style.** Mismatched pairs from one source trip more than the design rate: up to 0.8% for whole
   pictures, and 1% to 3% for Portuguese names with some text checks, against 50% to 90% for true pairs.
   `control.py` prints this for every check. Recall is not explained by it, but load outside India would be higher.
+- **The same thing drawn differently is not covered.** Two journal logos of the same thing (lion, lotus, crown) trip the check on
+  figure names in 2.7% of pairs, the check on what is drawn in 5.6%, and the check that compares only logos showing the same thing in
+  4.4%. The figure-name check mostly finds the same unusual wording, and rests on one word ("leaping") for PUMA against SOL.
+- A client's device in one flat colour on a busy pack is missed more often than not.
 - The corpus backs a visual claim for only a few kinds of conflict: wordless pictures (19 real cases), same picture
   with unlike names (11), and packs (25, of which 21 are also caught by names). There are at most 2 real cases of the
   same object drawn differently, a client symbol in a busier logo, or another brand's logo in the artwork, and none
   of mirrored logos, 3D shapes, faces, deities, or copied emblems, layouts or lettering styles.
-- The word finder reads nothing in 3% of logos, and about half of those do have words (1.5% of the week).
+- The word finder reads nothing in 3% of logos, and about half of those do have words (1.5% of the week). It also reads
+  letters in about half of the wordless symbols; its boxes are now ignored where the vision model reads no text.
 - Neutral marks come from issue 2291, which also supplied many constructed and near-miss marks: 119 of 186 clients
   in those picture pairs have a near copy there. The reviewer removed the copies and no result changed.
 - Famous brands may be known to the models from training.
@@ -142,7 +164,7 @@ across all threads, one of them GLOBE against its Tamil spelling.
 
     pip install -r evals/visual_alarms/requirements.txt
     export VISUAL_WORK=work FAILURE_CORPUS=.../failure-corpus EVAL_SUITES=.../suites
-    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # about a minute
+    python -m evals.visual_alarms.alarms --strictness 0.5 --out results/visual-logos     # about 15 minutes the first time, for the detail matching
     python -m evals.visual_alarms.curve  OTHER_THREADS_RESULTS...
     python -m evals.visual_alarms.control
     python -m evals.visual_alarms.crossval OTHER_THREADS_RESULTS...      # about 15 minutes the first time
@@ -151,7 +173,7 @@ across all threads, one of them GLOBE against its Tamil spelling.
 The vectors are saved in the project files, so no GPU is needed. Copy `eval/visual-work/work/` to `VISUAL_WORK`;
 the pictures (only needed to make new vectors) are split: `cat store/img.tar.part-* | tar x -C store`.
 From nothing: `prepare`, then on a GPU `describe write`, `describe embed`, `figures find`, `figures embed`,
-`embed MODEL`, `embed MODEL --plain`, `embed pel --figures`. All of these add only what is missing, so new marks are cheap;
+`embed MODEL`, `embed MODEL --plain`, `embed pel --figures`, `embed pel --windows`; `details` runs on a CPU. All of these add only what is missing, so new marks are cheap;
 about three hours on an A5000, about a dollar. Saved scores carry a hash of the marks, weeks, vectors and code,
 so another week never gets old scores, and a mark without a vector stops the run. DINOv3 gives NaNs in float16; use float32.
 

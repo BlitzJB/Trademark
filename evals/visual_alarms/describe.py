@@ -54,6 +54,18 @@ def read(answer):
     return {f: "" if v.lower() in ("empty", "none", "n/a") else v for f, v in clean.items()}
 
 
+def lettering():
+    """The word finder's boxes, words and confidence for each picture. It reads letters in half of all wordless symbols (a wave
+    as 水, a ring as O), so its boxes are dropped where the vision model reads no text; else the symbol would be painted out."""
+    out, said = load("store/lettering.json"), load("vec/describe.json")
+    return {k: [[], [], []] if v[0] and k in said and len(read(said[k])["text"]) < 2 else v for k, v in out.items()}
+
+
+def busy(answer, figures):
+    """Is this a pack, a label, a photo, or a logo with many figures? answer and figures are the two answers of the vision model."""
+    return bool(re.search("pack|label|photo", read(answer)["type"])) or len(figures) >= 6
+
+
 def embed():
     import torch
     from sentence_transformers import SentenceTransformer

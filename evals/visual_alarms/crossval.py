@@ -28,6 +28,7 @@ def candidates():
     out |= {(f"pel{layer} own-{look}", "II") for layer in ("", "+symbol") for look in ("boxed", "colour", "piece")} | {("dinol whole", "II"), ("dinol crop", "II")}
     out |= {(f"{m} name-{p}", k) for m in ("pel", "so384", "gemma", "qwen8b") for p in ("raw", "logo") for k in ("TI", "IT", "TT")}
     out |= {(f"{m} name-{p}", "TI") for m, p in (("pel", "pictured"), ("so384", "pictured"), ("pel", "figure"))}
+    out |= {("pel own-window", "II"), ("same-object pel+symbol own-part", "II")}
     out |= {(f"idea+gemma {f}", "II") for f in ("pic", "subj", "figures")}
     return sorted(out)
 
