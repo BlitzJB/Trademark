@@ -139,12 +139,13 @@ are cut to their left third, and what matches is largely the cut triangle.
 
 `packs.py` compares a client's pack with a new mark's picture, under any name. To the alarms above, any two packs look alike,
 because they are measured against logos in general. This one measures both against the 30 most similar packs among the 106 in journal
-issue 2291. It speaks only when the client's picture is a pack and the goods classes overlap or are unknown. It uses the PE-Core
+issue 2291. It speaks when either picture is a pack and the goods classes overlap or are unknown. It uses the PE-Core
 vectors and the `symbol` layer already saved, so there is no new model. It has its own results folder and changes no other alarm.
 
 | | Same pack look | The alarms above |
 |---|---|---|
-| Court disputes over packs, not used to build it: claims caught | 61 of 61 | 61 of 61 |
+| Court disputes over packs, not used to build it: claims caught, client records marked as packs | 61 of 61 | 61 of 61 |
+| ... when the vision model alone decides that the client's picture is a pack | 55 | |
 | ... with the other side's picture relit, black and white, cropped, recoloured or slanted | 59 or 60 | not run |
 | Unrelated packs in the same class that trip, between court photographs | 13% | 43%, slightly less since |
 | ... between journal pictures, the normal use | 2.7% | not run |
@@ -163,6 +164,10 @@ reference issue instead of twelve), so they are not a blind test of those.
 **The older alarms were not made stricter on packs.** Asking pack pairs to reach a floor on this score as well loses no known conflict, but
 it saves at most 0.6 flags a client a week after the filter. It would silence a client's emblem on a differently designed pack: of 140 built
 pairs of packs that share only an emblem, the mildest floor silences 32 and the strictest 129. The mildest saves 0.05 flags.
+
+**Mark client packs at intake** with `"pack": true` in the client's record. The vision model calls 6 of the 61 clients' packs "symbol and
+words", and the alarm first stayed silent on those. One recognised pack, on either side, is now enough, which adds no flag for the 100 usual clients.
+Without any such rule it would also compare logos with logos, and add 1.8 flags a client a week after the filter.
 
 **It finds packs pictured like the original, not every copied look.** A reviewer altered only the applicant's pictures in the 61 claims. With
 the middle of the front, the pack cut out on white, or grey it still catches 59 to 61. Redrawn in seven flat colours it catches 47, as a line drawing 41,

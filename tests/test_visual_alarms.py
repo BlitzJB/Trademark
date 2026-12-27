@@ -190,31 +190,35 @@ def test_two_packs_must_be_closer_to_each_other_than_to_other_packs():
         pack_scores(client, copy, past[:5])
 
 
-def pack_look(monkeypatch, classes):
-    """The alarm on four made-up marks: p1 and p2 are the same pack, "logo" is no pack, "word" has no picture."""
+def pack_look(monkeypatch, classes=(30,), declared=()):
+    """The alarm on made-up marks: p1 and p2 are the same pack, l1 and l2 the same logo and nearly that pack, "word" has no picture."""
     pack, logo = '{"type": "pack or label"}', '{"type": "symbol and words"}'
-    vectors, look = {"p1": [1, 0], "p2": [1, 0], "logo": [0, 1]}, PackLook.__new__(PackLook)
-    look.said = {"p1": pack, "p2": pack, "logo": logo}
-    look.scores = lambda clients, applications: 10 * np.array([vectors[m.image] for m in clients]) @ np.array([vectors[m.image] for m in applications]).T
+    look = PackLook.__new__(PackLook)
+    look.said, look.declared = {"p1": pack, "p2": pack, "l1": logo, "l2": logo}, set(declared)
+    look.scores = lambda clients, applications: np.full((len(clients), len(applications)), PACK_CUTOFF + 1)
     monkeypatch.setattr("evals.visual_alarms.packs.PackLook", lambda data: look)
     data = Data.__new__(Data)
-    data.marks = {"p1": Mark("p1", "p1", None, frozenset([30])), "p2": Mark("p2", "p2", None, frozenset(classes)),
-                  "logo": Mark("logo", "logo", None), "word": Mark("word", None, "ACME")}
-    data.pairs = [{"pair_id": f"{c}/{a}", "client_id": c, "application_id": a} for c, a in (("p1", "p2"), ("p1", "logo"), ("logo", "p1"), ("p1", "word"))]
-    data.watch, data.week = [data.marks[k] for k in ("p1", "logo", "word")], [data.marks[k] for k in ("p2", "logo", "word")]
+    data.marks = {k: Mark(k, k, None, frozenset(classes if k == "p2" else [30])) for k in ("p1", "p2", "l1", "l2")} | {"word": Mark("word", None, "ACME")}
+    data.pairs = [{"pair_id": f"{c}/{a}", "client_id": c, "application_id": a} for c in ("p1", "l1", "word") for a in ("p2", "l2", "word")]
+    data.watch, data.week = [data.marks[k] for k in ("p1", "l1", "word")], [data.marks[k] for k in ("p2", "l2", "word")]
     pairs, week = run_packs(data)
     return {p: (tripped, reason) for p, _, tripped, _, reason in pairs}, [(c, a) for c, a, _, _ in week]
 
 
-def test_the_pack_alarm_speaks_only_for_clients_with_a_pack_and_says_why_not(monkeypatch):
-    pairs, week = pack_look(monkeypatch, [30])
-    assert pairs["p1/p2"] == (1, "") and pairs["p1/logo"] == (0, "")
-    assert pairs["logo/p1"][0] == pairs["p1/word"][0] == "na" and pairs["logo/p1"][1] and pairs["p1/word"][1]
-    assert week == [("p1", "p2")]
+def test_the_pack_alarm_speaks_when_either_picture_is_a_pack_and_says_why_not(monkeypatch):
+    pairs, week = pack_look(monkeypatch)
+    assert pairs["p1/p2"] == pairs["p1/l2"] == pairs["l1/p2"] == (1, "")
+    assert pairs["l1/l2"] == ("na", "neither picture is a pack") and pairs["word/p2"][0] == pairs["p1/word"][0] == "na" and pairs["word/p2"][1]
+    assert week == [("l1", "p2"), ("p1", "l2"), ("p1", "p2")]
+
+
+def test_a_client_record_that_says_pack_wins_over_the_vision_model(monkeypatch):
+    pairs, week = pack_look(monkeypatch, declared=["l1"])
+    assert pairs["l1/l2"] == (1, "") and ("l1", "l2") in week
 
 
 def test_the_pack_alarm_leaves_other_goods_alone_but_not_unknown_goods(monkeypatch):
     pairs, week = pack_look(monkeypatch, [7])
-    assert pairs["p1/p2"] == (0, "other goods") and week == []
+    assert pairs["p1/p2"] == (0, "other goods") and ("p1", "p2") not in week
     pairs, week = pack_look(monkeypatch, [])
-    assert pairs["p1/p2"] == (1, "") and week == [("p1", "p2")]
+    assert pairs["p1/p2"] == (1, "") and ("p1", "p2") in week

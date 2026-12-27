@@ -4,8 +4,9 @@
 
 The other visual alarms measure a likeness against logos in general. Next to a logo, any two packs look alike: 43% of unrelated
 packs in one goods class trip them. So here both pictures are measured against the packs of a past journal issue. Two packs must then
-be closer to each other than to other packs. It only speaks when the client's picture is a pack and the goods classes
-overlap, or one of them is unknown. The new mark's picture may be anything, so a pack nobody recognised as one still counts.
+be closer to each other than to other packs. It speaks when either picture is a pack and the goods classes overlap, or one of them is
+unknown. A client record with "pack": true is taken at its word. Otherwise the vision model decides, and it calls about one pack in ten
+"symbol and words", which is why one recognised pack is enough. Two plain logos are left to the other alarms: next to packs, all logos look alike.
 
 Reads the vectors and the trained layer that alarms.py uses, so it needs no model and no GPU. Writes pairs.csv and week.csv in the
 corpus's shared format to a folder of its own. It adds trips and takes none away.
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from .alarms import write
-from .common import load
+from .common import CORPUS, jsonl, load
 from .describe import busy
 from .scores import Data, Vectors, normal
 from .train import layer
@@ -31,6 +32,12 @@ CUTOFF = 3.0
 def is_pack(answer):
     """The vision model called the picture a pack, a label or a photo, or its answer was cut off by the amount of text."""
     return busy(answer, [])
+
+
+def declared(part):
+    """Client marks whose record says that the picture is a pack. Ask for this at intake: a model may take a plain pack for a logo."""
+    files = [CORPUS / part / "marks.jsonl", *(p for name in (part, "corrected") if (p := CORPUS / f"background/clients-{name}.jsonl").exists())]
+    return {m["id"] for path in files for m in jsonl(path) if m.get("pack")}
 
 
 def level(pictures, packs):
@@ -52,7 +59,7 @@ def same_goods(client, application):
 
 class PackLook:
     def __init__(self, data):
-        self.said = load("vec/describe.json")
+        self.said, self.declared = load("vec/describe.json"), declared(data.part)
         usual = Vectors("pel", data)
         data.require("pel", usual.pictures, None)
         data.require("describe.json", self.said, None)
@@ -62,11 +69,14 @@ class PackLook:
     def of(self, marks):
         return self.vectors.v[[self.vectors.at[(m.image, "full")] for m in marks]]
 
+    def shows_pack(self, mark):
+        return mark.id in self.declared or is_pack(self.said[mark.image])
+
     def why_not(self, client, application):
         """The reason a pair is not judged, or nothing."""
         if not client.image or not application.image:
             return "no picture on one side"
-        return "" if is_pack(self.said[client.image]) else "the client's picture is not a pack"
+        return "" if self.shows_pack(client) or self.shows_pack(application) else "neither picture is a pack"
 
     def scores(self, clients, applications):
         return pack_scores(self.of(clients), self.of(applications), self.packs)
@@ -90,10 +100,11 @@ def run(data):
         for pair, client, application in judged:
             margin, same = float(table[row[client.id], column[application.id]]) - CUTOFF, same_goods(client, application)
             pairs.append((pair, ALARM, int(margin > 0 and same), round(margin, 3), "" if same else "other goods"))
-    clients, applications = [m for m in data.watch if m.image and is_pack(look.said[m.image])], [m for m in data.week if m.image]
+    clients, applications = [m for m in data.watch if m.image], [m for m in data.week if m.image]
     if clients and applications:
         table = look.scores(clients, applications) - CUTOFF
-        week = [(clients[i].id, applications[j].id, ALARM, round(float(table[i, j]), 3)) for i, j in zip(*(table > 0).nonzero()) if same_goods(clients[i], applications[j])]
+        week = [(clients[i].id, applications[j].id, ALARM, round(float(table[i, j]), 3)) for i, j in zip(*(table > 0).nonzero())
+                if same_goods(clients[i], applications[j]) and not look.why_not(clients[i], applications[j])]
     return sorted(pairs), sorted(week)
 
 
