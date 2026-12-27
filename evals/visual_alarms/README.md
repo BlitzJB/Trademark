@@ -167,6 +167,9 @@ across all threads, one of them GLOBE against its Tamil spelling.
 | PE-Core bigG/14-448 | slower, and adds no conflict over the smaller PE-Core L |
 | Qwen3-VL-Embedding-2B | replaced by the 8B model |
 | Gemini Embedding 2 | not tested, no key |
+- **Redrawn copies of the client's picture** (soft outlines, six flat tones), compared with each application. On computer-altered packs
+  from 61 court disputes the alarms catch 55 in flat colours, 52 as line drawings and 43 as flat crops; this check lifts that to 60, 59 and 52. But on
+  103 real pairs of one owner's logo or part of it, in colour and in black and white, the alarms already catch all 103, and it adds none.
 
 ## Known limits
 
