@@ -1,0 +1,108 @@
+"""Each rule of evals.flag_filter, on the pair that led to it and on a real conflict it must leave alone."""
+import csv
+import json
+import sys
+
+import pytest
+
+from evals import flag_filter
+from evals.flag_filter import judge, may_compete
+
+
+def trip(alarm, ours="ACME", theirs="ACMO", shared="", score="1.1", ours_from="typed", theirs_from="main"):
+    return {"alarm": alarm, "score": score, "client_name": ours, "client_from": ours_from, "application_name": theirs,
+            "application_from": theirs_from, "shared": shared}
+
+
+def rule(*trips, ours=frozenset({3}), theirs=frozenset({3})):
+    left, why = judge(list(trips), ours, theirs)
+    assert bool(left) != bool(why)
+    return why
+
+
+def test_related_classes_work_both_ways_and_unknown_passes():
+    assert may_compete({32}, {33}) and may_compete({33}, {32}) and may_compete({24}, {25})
+    assert not may_compete({5}, {12})
+    assert may_compete(set(), {12}) and may_compete({5}, set())
+
+
+def test_unrelated_goods_need_two_kinds():
+    far = {"ours": {5}, "theirs": {12}}
+    lone = trip("safety net: trained on conflicts", "ENERZAL", "EN")
+    assert rule(lone, **far) == "unrelated goods"
+    assert rule(lone) == ""
+    assert rule(lone, ours=set(), theirs={12}) == ""
+    assert rule(lone, trip("spelling: letters"), **far) == ""
+
+
+def test_one_model_or_a_looser_cut_off_is_not_a_second_kind():
+    far = {"ours": {5}, "theirs": {12}}
+    assert rule(trip("meaning"), trip("safety net: tuned embeddings"), **far) == "unrelated goods"
+    assert rule(trip("main word: covered"), trip("same goods, main word: covered"), **far) == "unrelated goods"
+
+
+@pytest.mark.parametrize("alarm, score", [("logo: same picture", "0.1"), ("logo: shared piece of a picture", "0.1"), ("short code", "950000")])
+def test_a_copy_is_enough_on_any_goods(alarm, score):
+    assert rule(trip(alarm, score=score), ours={5}, theirs={12}) == ""
+
+
+def test_visual_trips_have_no_names():
+    assert rule({"alarm": "logo: same picture", "score": "0.4"}, ours={5}, theirs={12}) == ""
+    assert rule({"alarm": "logo: typed names, drawn", "score": "0.4"}, ours={5}, theirs={12}) == "unrelated goods"
+    assert rule({"alarm": "logo: typed names, drawn", "score": "0.4"}) == ""
+
+
+def test_common_words():
+    india = trip("sound: shared word", "HELPAGE INDIA", "EVENTS INDIA", "india / india")
+    assert rule(india) == "common word"
+    assert rule(india, trip("spelling: letters")) == ""
+    assert rule(trip("meaning: dictionary", "G-STAR DENIM", "HASH JEANS", "denim: DENIM = JEANS")) == "common word"
+    assert rule(trip("meaning: dictionary", "SUN", "PRABHAT", "sun: SUN = PRABHAT")) == ""
+    assert rule(trip("sound: shared word", "BLUE STAR", "STAR INDIA", "star / star")) == ""
+    assert rule(trip("sound: shared word", "INDIA", "INDIYA", "india / india")) == ""          # the whole brand
+
+
+def test_weak_signs_must_come_together():
+    weak = "same goods, weak signs together"
+    assert rule(trip(weak, shared="spelling 9")) == "one weak sign"
+    assert rule(trip(weak, shared="main word 14, spelling 3")) == ""
+
+
+def test_small_print_and_pack_text():
+    assert rule(trip("spelling: letters", theirs_from="second")) == "small print"
+    assert rule(trip("spelling: letters", theirs_from="second"), trip("sound: English", theirs_from="second")) == ""
+    assert rule(trip("spelling: letters", theirs_from="second"), trip("spelling: letters", theirs_from="main")) == ""
+    pack = "TATA SALT ROCK SALT WITH NATURAL TRACE MINERALS"
+    assert rule(trip("spelling: runs", pack, "MINERALS", ours_from="main")) == "pack text"
+    assert rule(trip("spelling: runs", pack, "MINERALS", ours_from="typed")) == ""
+    assert rule(trip("spelling: runs", "TATA SALT", "TATTA", ours_from="main")) == ""
+
+
+def test_files(tmp_path, monkeypatch, capsys):
+    def write(path, *rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    mark = lambda i, c, **more: {"id": i, "text": i, "classes": c, **more}
+    write(tmp_path / "c/open/marks.jsonl", mark("a", [5]), mark("b", [12]), mark("d", [5]))
+    write(tmp_path / "c/open/pairs.jsonl", {"pair_id": "far", "client_id": "a", "application_id": "b"},
+          {"pair_id": "near", "client_id": "a", "application_id": "d"})
+    write(tmp_path / "c/background/clients-open.jsonl", mark("k1", [5], brand="K"), mark("k2", [], brand="K"))
+    write(tmp_path / "w/marks.jsonl", mark("x", [12]), mark("y", [5]))
+    names = tmp_path / "in/names"
+    names.mkdir(parents=True)
+    names.joinpath("pairs.csv").write_text("pair_id,alarm,tripped,score,reason\nfar,sound: English,1,1.2,\nnear,sound: English,1,1.2,\n"
+                                           "near,meaning,na,,no name\n")
+    names.joinpath("week.csv").write_text("client_id,application_id,alarm,score\nk1,x,sound: English,1.2\nk1,y,sound: English,1.2\n")
+    pictures = tmp_path / "in/logos"
+    pictures.mkdir()
+    # k2 is another mark of the same client: its trip backs up nothing for x, but does for y.
+    pictures.joinpath("week.csv").write_text("client_id,application_id,alarm,score\nk2,y,logo: typed names,0.3\n")
+    monkeypatch.setattr(sys, "argv", ["flag_filter", *map(str, (tmp_path / "in", tmp_path / "out", "--corpus", tmp_path / "c", "--week", tmp_path / "w"))])
+    flag_filter.main()
+    assert "2 flags, 1 left" in capsys.readouterr().out
+    rows = lambda p: list(csv.DictReader(open(tmp_path / "out" / p, encoding="utf-8")))
+    assert [(r["pair_id"], r["tripped"]) for r in rows("names/pairs.csv")] == [("far", "0"), ("near", "1"), ("near", "na")]
+    assert [r["application_id"] for r in rows("names/week.csv")] == ["y"]
+    assert len(rows("logos/week.csv")) == 1
+    assert "K\tx\tunrelated goods\tsound: English" in (tmp_path / "out/dropped.tsv").read_text()
