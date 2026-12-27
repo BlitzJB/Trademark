@@ -69,6 +69,7 @@ Limits:
 - 0449 and 1871 use pictures the public archive cut to their left third. Indian journals print no picture codes, so the code
   check needs codes given to pictures by a model before it can run there.
 - `inside a shape` was tested on one logo: the cut-out cat is closer to the Puma drawing than any of the 3,311 logos in the week.
-  Its weekly load is not measured; that needs a GPU run.
+  Its weekly load is not measured; that needs a GPU run. It is fragile: the logo thread found that the same logo scaled from 220 to 256
+  pixels loses the cat.
 - Corrected pictures were run through one of the four picture models (PE-Core L).
 - Wiktionary text is CC BY-SA 4.0: credit it wherever foreign-words.tsv ships.
